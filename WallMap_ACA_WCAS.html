@@ -78,7 +78,7 @@
       overlays: [
         "stations",
         "purpleair",
-        "alerts",
+        // no "alerts": weather alert banner taken off the wall maps (Kevin 2026-12-09)
         // "firms" - held back until flare suppression has real history
         // behind it (see AB_winds/dsai/fetch_firms_map.py)
         "prescribed_burns"
@@ -145,7 +145,7 @@
 </button>
 
 <!-- 1. DATA -->
-<script src="js/data.js?v=20261125f" defer></script>
+<script src="js/data.js?v=20261209a" defer></script>
 <script src="js/data_notice.js" defer></script>
 
 <!-- 2. CORE LOGIC (used everywhere) -->
@@ -159,6 +159,7 @@
 <script src="js/map.js?v=20261124b" defer></script>
 
 <script src="js/purpleair.js?v=20261123b" defer></script>
+<script src="js/bettair.js?v=20261209a" defer></script>
 
 <!-- 5. WEATHER -->
 <script src="js/weather.js?v=20261124a" defer></script>

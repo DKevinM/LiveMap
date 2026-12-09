@@ -289,7 +289,9 @@ window.RETIRED_STATIONS = { "Meadows": "2026-10-30" };
 // Stations that can't make a real AQHI - no ozone and/or no NO2 analyzer (Kevin 2026-11-23: "there is no AQHI
 // at O'Morrow, it only collects PM2.5, SO2, TRS"). AEPA still sends the odd stray AQHI row for them and our
 // backup AQHI filled the rest from model gases; both are dropped so the dot shows measured pollutants only.
-window.NO_AQHI_STATIONS = new Set(["O’Morrow Station 1", "O'Morrow Station 1", "Wagner2"]);
+// Enoch + Jasper: gas/PM analyzers shut down 2026-10-29, weather only until the Bettair units are in (Kevin
+// 2026-12-09: "there is no AQHI here"). Our backup was filling them from PurpleAir + model gases.
+window.NO_AQHI_STATIONS = new Set(["O’Morrow Station 1", "O'Morrow Station 1", "Wagner2", "Enoch", "Jasper"]);
 
 window.dataReady = fetchFresh('https://status.krmenvironmental.com/data/last6h.csv')
   .then(res => res.text())
