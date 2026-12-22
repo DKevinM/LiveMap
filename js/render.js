@@ -40,6 +40,23 @@ let WCASpoly = null;
 
 
 
+// Age of the readings behind an AQHI grid (Kevin 2026-12-22, after the Dec 21 Alberta outage left every grid showing
+// the day before with no warning). Same 3 h rule as the station dots: older is drawn grey with a note.
+//   current/blend grids: properties.timestamp = newest reading hour, Alberta time (UTC-6), no zone in the string
+//   forecast grid: properties.forecast_valid_time (UTC); the readings behind it are 3 h before that
+window.GRID_STALE_HOURS = 3;
+window.gridDataAge = function(geojson) {
+  const p = (geojson && geojson.features && geojson.features[0] && geojson.features[0].properties) || {};
+  let t = NaN;
+  if (p.timestamp) t = Date.parse(String(p.timestamp).trim().replace(" ", "T") + "-06:00");
+  else if (p.forecast_valid_time) t = Date.parse(String(p.forecast_valid_time).trim().replace(" ", "T")) - 3 * 3600e3;
+  if (!isFinite(t)) return { stale: false, hours: null, label: "" };
+  const hours = (Date.now() - t) / 3600e3;
+  const label = new Date(t).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                                                     timeZone: window.AB_TZ || "Etc/GMT+6" }) + " MDT";
+  return { stale: hours > window.GRID_STALE_HOURS, hours, label };
+};
+
 async function loadAQHIGroup(groupName) {
   const files = window.AQHI_GROUPS[groupName];
   const layerGroup = window.layers.aqhi[groupName];
@@ -53,6 +70,7 @@ async function loadAQHIGroup(groupName) {
     const url = `https://raw.githubusercontent.com/DKevinM/AB_datapull/main/data/output/${file}`;
     const res = await fetchFresh(url);
     const geojson = await res.json();
+    const gridAge = window.gridDataAge(geojson);
 
     // Canvas + no simplification (2026-11-24, Kevin: "the grid for parkland county did not work"). The town
     // grids (Edmonton/Strathcona/Parkland) are 0.35 x 0.56 km cells; at the opening zoom each cell is under a
@@ -81,7 +99,9 @@ async function loadAQHIGroup(groupName) {
         // localized event would look statistically identical to a sensor
         // fault and must not be hidden, only called out for a second look.
         return {
-        fillColor: isFinite(Number(v))
+        fillColor: gridAge.stale
+          ? "#bdbdbd"
+          : isFinite(Number(v))
           ? window.getAQHIColor(Number(v) > 10 ? 11 : Number(v))
           : "#999",
           color: f.properties?.flagged ? "#000" : "none",
@@ -109,7 +129,10 @@ async function loadAQHIGroup(groupName) {
           const flagNote = p.flagged
             ? "<br><b>⚠ Suspect reading</b> — driven by a station well outside its neighbors; may be a sensor fault or a real localized event, not yet resolved."
             : "";
-          lyr.bindTooltip(`AQHI: ${valueText}${flagNote}`, {
+          const staleNote = gridAge.stale
+            ? `<br><b>Old data:</b> Alberta readings from ${gridAge.label}, not current. Alberta's feed hasn't updated since.`
+            : "";
+          lyr.bindTooltip(`AQHI: ${valueText}${flagNote}${staleNote}`, {
           sticky: true
         });
       }
