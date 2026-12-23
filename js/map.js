@@ -487,12 +487,31 @@ window.initMap = function () {
   window.layers.weather_uv.addLayer(uvIndex);
 
   // ----------------------------
-  // SEVERE THUNDERSTORM OUTLOOK
+  // SEVERE THUNDERSTORM OUTLOOK (summer) / WINTER STORM OUTLOOK (Oct 15 - Apr 30)
   // ----------------------------
-  
-  fetch(
+  // 2026-12-23 (Kevin): the thunderstorm outlook is empty all winter, so the same checkbox becomes a Winter Storm
+  // Outlook (snow next 24 h, blowing snow, freezing rain from HRDPS) - see js/winter_outlook.js.
+  window.inWinterSeason = window.inWinterSeason || function () {
+    const q = new URLSearchParams(location.search).get("season");
+    if (q === "winter") return true;
+    if (q === "summer") return false;
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: window.AB_TZ || "Etc/GMT+6", month: "numeric", day: "numeric" }).formatToParts(new Date());
+    const mo = +parts.find(p => p.type === "month").value, dy = +parts.find(p => p.type === "day").value;
+    return mo >= 11 || mo <= 4 || (mo === 10 && dy >= 15);
+  };
+  const winterSeason = window.inWinterSeason();
+
+  if (winterSeason) {
+    const s = document.createElement("script");
+    s.src = "js/winter_outlook.js?v=20261223a";
+    s.onload = () => window.loadWinterOutlook && window.loadWinterOutlook(window.layers.weather_thunderstorm, map);
+    s.onerror = () => console.error("Winter outlook script failed to load");
+    document.head.appendChild(s);
+  }
+
+  (winterSeason ? Promise.reject("winter") : fetch(
     "https://api.weather.gc.ca/collections/thunderstorm_outlook/items?f=json"
-  )
+  ))
   
   .then(r => r.json())
   
@@ -597,6 +616,7 @@ window.initMap = function () {
   
   .catch(err => {
   
+    if (err === "winter") return;   // winter: the Winter Storm Outlook fills this layer instead
     console.error(
       "Thunderstorm layer failed:",
       err
@@ -947,7 +967,7 @@ window.initMap = function () {
     weather_wind_u: "Winds",
     weather_lightning: "Lightning",
     weather_uv: "UV Index",
-    weather_thunderstorm: "Thunderstorm Outlook",
+    weather_thunderstorm: (window.inWinterSeason && window.inWinterSeason()) ? "Winter Storm Outlook" : "Thunderstorm Outlook",
     purpleair: "PM sensors",
     stations: "Stations",
     rose_pm25: "PM2.5 Rose",
