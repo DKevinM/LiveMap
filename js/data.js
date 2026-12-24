@@ -789,3 +789,60 @@ window.npriFCReady = fetchNpriLive()
     console.error("NPRI load failed", e);
     window.NPRI_FC = { type: "FeatureCollection", features: [] };
   });
+
+// ---------------------------------------------------------------------------------------------------------
+// Environment Canada backup for Alberta AQHI (Kevin 2026-12-24). scripts/aqhi_failover/ec_ab_backup.py sets
+// "active" only while Alberta's own AQHI is over 3 h old (Alberta was down Dec 21-23 while its stations kept
+// reporting to Environment Canada). The desktop map draws these in render.js; the mobile pages
+// (AB/ACA/WCAS_mobile.html) use the helpers below. Each value is one reading for a whole town, never a
+// station, and is always labelled as Environment Canada's.
+// ---------------------------------------------------------------------------------------------------------
+window.EC_BACKUP_URL = window.EC_BACKUP_URL || "https://status.krmenvironmental.com/data/aqhi_ec_backup.json";
+window._ecBackupCache = null;
+// Current Environment Canada towns (each 3 h old or less) while the backup is on; else null. Re-read every 5 min.
+window.loadECBackup = function () {
+  const c = window._ecBackupCache;
+  if (c && Date.now() - c.at < 5 * 60e3) return c.p;
+  const p = window.fetchFresh(window.EC_BACKUP_URL).then(r => r.json()).then(j => {
+    if (!j || !j.active || !Array.isArray(j.points)) return null;
+    const pts = j.points.map(x => ({ ...x, t: Date.parse(x.observed), aqhi: Number(x.aqhi) }))
+      .filter(x => isFinite(x.t) && isFinite(x.aqhi) && (Date.now() - x.t) / 3600e3 <= 3);
+    return pts.length ? { points: pts } : null;
+  }).catch(() => null);
+  window._ecBackupCache = { at: Date.now(), p };
+  return p;
+};
+window.ecTimeLabel = function (t) {
+  return new Date(t).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                                               timeZone: window.AB_TZ }) + " MDT";
+};
+// Nearest Environment Canada town within maxKm of a point, while the backup is on; else null.
+window.nearestECTown = async function (lat, lon, maxKm) {
+  const b = await window.loadECBackup();
+  if (!b) return null;
+  const R = 6371, rad = d => d * Math.PI / 180;
+  let best = null;
+  b.points.forEach(x => {
+    const a = Math.sin(rad(x.lat - lat) / 2) ** 2 + Math.cos(rad(lat)) * Math.cos(rad(x.lat)) * Math.sin(rad(x.lon - lon) / 2) ** 2;
+    const d = 2 * R * Math.asin(Math.sqrt(a));
+    if (d <= maxKm && (!best || d < best.dist_km)) best = { ...x, dist_km: d };
+  });
+  return best;
+};
+// Environment Canada town squares (rounded, blue border), the same look as the desktop map. Returns the count.
+window.addECBackupMarkers = async function (map, size) {
+  const b = await window.loadECBackup();
+  if (!b || !map) return 0;
+  const s = size || 22;
+  b.points.forEach(x => {
+    const r = Math.max(1, Math.round(x.aqhi)), txt = r > 10 ? "10+" : String(r);
+    L.marker([x.lat, x.lon], {
+      icon: L.divIcon({ className: "", iconSize: [s, s], iconAnchor: [s / 2, s / 2],
+        html: `<div style="width:${s}px;height:${s}px;box-sizing:border-box;background:${window.getAQHIColor(r > 10 ? 11 : r)};` +
+              `border:2px solid #3a6ea5;border-radius:4px;display:flex;align-items:center;justify-content:center;` +
+              `font:bold ${Math.round(s * 0.45)}px sans-serif;color:${r >= 7 ? "#fff" : "#000"}">${txt}</div>` })
+    }).bindTooltip(`${x.name}: AQHI ${txt} · Environment Canada town reading, ${window.ecTimeLabel(x.t)} ` +
+                   `(Alberta's feed is down)`, { direction: "top" }).addTo(map);
+  });
+  return b.points.length;
+};

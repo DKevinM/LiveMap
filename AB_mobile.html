@@ -297,7 +297,7 @@
   Data: Alberta Environment and Protected Areas, plus community PurpleAir sensors. Weather: Open-Meteo. For the full interactive map with all stations, sensors, and layers, use the <a href="AB_Overview.html">full Alberta map</a>.
 </footer>
 
-<script src="js/data.js?v=20261209a"></script>
+<script src="js/data.js?v=20261224a"></script>
 <script src="js/data_notice.js"></script>
 <script src="js/purpleair.js?v=20261123b"></script>
 <script src="js/weather.js?v=20261124a"></script>
@@ -409,6 +409,11 @@
   }
 
   async function nearestRegionalAqhi(lat, lon) {
+    // While Alberta's feed is down (Environment Canada backup on, js/data.js), Alberta's own community list is
+    // stale or erroring, so use the nearest Environment Canada town instead, with its distance. No forecast with it.
+    const ecTown = await window.nearestECTown(lat, lon, 1000);
+    if (ecTown) return { community: ecTown.name, aqhi: Math.max(1, Math.round(ecTown.aqhi)), source: "ec", time: ecTown.t,
+                         dist_km: ecTown.dist_km };
     const fc = await getCommunityFC();
     let name = null, minDist = Infinity;
     (fc.features || []).forEach(f => {
@@ -518,7 +523,9 @@
       document.getElementById("tap-aqhi-number").style.color = color;
       document.getElementById("tap-aqhi-risk").textContent = health ? health.risk : "Unknown";
       document.getElementById("tap-aqhi-line").textContent =
-        `Regional AQHI (Alberta forecast) · ${regional.community}`;
+        regional.source === "ec"
+          ? `Environment Canada (Alberta's feed is down) · ${regional.community}, ${Math.round(regional.dist_km)} km away · ${window.ecTimeLabel(regional.time)}`
+          : `Regional AQHI (Alberta forecast) · ${regional.community}`;
       panel.className = "panel " + riskClass(health ? health.risk : null);
       document.getElementById("tap-health").innerHTML = health ? `
         <div class="health-msg">
@@ -529,10 +536,10 @@
           <span class="label">At-risk population</span>
           ${health.atRisk}
         </div>
-        <div class="health-msg">
+        ${regional.source === "ec" ? "" : `<div class="health-msg">
           <span class="label">Forecast</span>
           Today ${fmtAqhi(regional.forecastToday)} · Tonight ${fmtAqhi(regional.forecastTonight)} · Tomorrow ${fmtAqhi(regional.forecastTomorrow)}
-        </div>
+        </div>`}
       ` : "";
     }).catch(() => {
       if (token !== tapToken) return;
@@ -583,6 +590,35 @@
     }).catch(() => {});
   }
 
+  // Environment Canada backup (Kevin 2026-12-24): when this station has no recent reading because Alberta's
+  // feed is down, show the nearest Environment Canada town reading (50 km or closer), labelled as such.
+  async function showECForStation(station) {
+    const ec = await window.nearestECTown(station.lat, station.lon, 50);
+    if (!ec || picker.value !== station.name) return;
+    const now = window.getStationValue(station.name, "AQHI");
+    if (now !== null && now !== undefined && now !== "") return;   // the station came back meanwhile
+    const r = Math.max(1, Math.round(ec.aqhi));
+    const health = window.getAQHIHealthMessage(r);
+    const numberEl = document.getElementById("aqhi-number");
+    numberEl.textContent = fmtAqhi(r);
+    numberEl.style.color = window.getAQHIColor(r);
+    document.getElementById("aqhi-risk").textContent = health ? health.risk : "Unknown";
+    document.getElementById("aqhi-panel").className = "panel " + riskClass(health ? health.risk : null);
+    document.getElementById("aqhi-station-line").textContent =
+      `${station.name} has no recent reading (Alberta's feed is down). Showing Environment Canada's reading for ` +
+      `${ec.name}, ${Math.round(ec.dist_km)} km away · as of ${window.ecTimeLabel(ec.t)}`;
+    document.getElementById("aqhi-health").innerHTML = health ? `
+      <div class="health-msg">
+        <span class="label">General population</span>
+        ${health.general}
+      </div>
+      <div class="health-msg">
+        <span class="label">At-risk population</span>
+        ${health.atRisk}
+      </div>
+    ` : "";
+  }
+
   function renderAQHI(station) {
     const panel = document.getElementById("aqhi-panel");
     const numberEl = document.getElementById("aqhi-number");
@@ -602,6 +638,7 @@
       lineEl.textContent = station.name + " has no recent reading.";
       healthEl.innerHTML = "";
       panel.className = "panel hazard-unknown";
+      showECForStation(station);
       return;
     }
 
@@ -746,6 +783,8 @@
       marker.on("click", () => selectStation(s.name));
       markersByName[s.name] = marker;
     });
+    // Environment Canada town squares, only while Alberta's feed is down (js/data.js)
+    window.addECBackupMarkers(map, 22);
 
     let tapPin = null;
     const fmtLatLon = (lat, lon) => `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? "E" : "W"}`;
