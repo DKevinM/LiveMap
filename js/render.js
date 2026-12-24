@@ -57,6 +57,41 @@ window.gridDataAge = function(geojson) {
   return { stale: hours > window.GRID_STALE_HOURS, hours, label };
 };
 
+// Environment Canada backup (Kevin 2026-12-24, after the Dec 21-23 Alberta outage). Alberta's stations kept
+// reporting to Environment Canada while Alberta's own feed was down. scripts/aqhi_failover/ec_ab_backup.py
+// sets "active" only when Alberta's AQHI is over 3 h old; then these town readings are drawn as squares
+// (not station circles, as each is a town-wide value) and the AQHI grids are built from them too
+// (grid properties.source says so). Nothing shows while Alberta's feed is current.
+window.EC_BACKUP_URL = "https://status.krmenvironmental.com/data/aqhi_ec_backup.json";
+async function renderECBackupDots() {
+  const j = await fetchFresh(window.EC_BACKUP_URL).then(r => r.json()).catch(() => null);   // every redraw
+  if (!j || !j.active || !Array.isArray(j.points) || !window.layers?.stations) return;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  j.points.forEach(p => {
+    const t = Date.parse(p.observed), v = Number(p.aqhi);
+    if (!isFinite(t) || !isFinite(v) || (Date.now() - t) / 3600e3 > 3) return;
+    const r = Math.max(1, Math.round(v));
+    const txt = r > 10 ? "10+" : String(r);
+    const when = new Date(t).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                                                       timeZone: window.AB_TZ || "Etc/GMT+6" }) + " MDT";
+    const html = `<strong>${esc(p.name)}</strong> (town AQHI)<br><small>${when}</small><br><br>
+      AQHI: <b>${txt}</b>
+      <div style="margin-top:6px;padding:4px 6px;background:#eef4fb;border-left:3px solid #3a6ea5;font-size:12px">
+      <b>Source: Environment Canada.</b> Alberta's own feed is down, so Environment Canada's reading for this
+      town stands in. It is one value for the whole town, not a single station. Grey circles are stations
+      whose Alberta readings are old.</div>`;
+    const icon = L.divIcon({
+      className: "",
+      html: `<div style="width:30px;height:30px;box-sizing:border-box;background:${window.getAQHIColor(r > 10 ? 11 : r)};
+             border:2px solid #3a6ea5;border-radius:4px;display:flex;align-items:center;justify-content:center;
+             font:bold 13px sans-serif;color:${r >= 7 ? "#fff" : "#000"}">${txt}</div>`,
+      iconSize: [30, 30], iconAnchor: [15, 15]
+    });
+    window.layers.stations.addLayer(L.marker([p.lat, p.lon], { icon, pane: dotPane("stationPane", 450), riseOnHover: true })
+      .bindPopup(html));
+  });
+}
+
 async function loadAQHIGroup(groupName) {
   const files = window.AQHI_GROUPS[groupName];
   const layerGroup = window.layers.aqhi[groupName];
@@ -132,7 +167,10 @@ async function loadAQHIGroup(groupName) {
           const staleNote = gridAge.stale
             ? `<br><b>Old data:</b> Alberta readings from ${gridAge.label}, not current. Alberta's feed hasn't updated since.`
             : "";
-          lyr.bindTooltip(`AQHI: ${valueText}${flagNote}${staleNote}`, {
+          const srcNote = /Environment Canada/.test(p.source || "")
+            ? `<br><b>Backup:</b> built from Environment Canada town readings (${gridAge.label}) while Alberta's feed is down.`
+            : "";
+          lyr.bindTooltip(`AQHI: ${valueText}${flagNote}${staleNote}${srcNote}`, {
           sticky: true
         });
       }
@@ -1035,6 +1073,9 @@ window.renderMap = async function () {
     }  
 
   });
+
+  // Environment Canada town squares, only while Alberta's feed is down (see renderECBackupDots)
+  await renderECBackupDots();
 
 
   // ---- ROSES ----
