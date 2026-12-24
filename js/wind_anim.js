@@ -252,6 +252,8 @@
       ui.status.textContent = `Environment Canada HRDPS model, ${how}`;
       const ahead = Math.round((t - Date.now()) / HOUR);
       ui.when.textContent = this._following ? `Now · ${fmtLocal(t)} MDT` : `${fmtLocal(t)} MDT (+${ahead} h)`;
+      // js/ceiling.js (low-ceiling layer) follows this time bar
+      window.dispatchEvent(new CustomEvent("livemap:windtime", { detail: { t, following: this._following } }));
     },
 
     _baseChange(e) { this._onSat = /satellite|imagery/i.test(e.name || ""); },
