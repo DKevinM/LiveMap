@@ -1015,6 +1015,8 @@ window.initMap = function () {
   overlayKeys.forEach(key => {
     if (key === "airsheds" && airshedsAlwaysOn) return;   // always on, no checkbox
     if (key.startsWith("firesmoke") && !smokeSeason) return;   // off-season
+    // public pages (2026-12-24, Kevin): Winter Storm Outlook yes, summer Thunderstorm Outlook still off
+    if (key === "weather_thunderstorm" && window.APP_CONFIG?.winterOutlookOnly && !winterSeason) return;
     if (window.layers[key]) {
       overlays[labelMap[key] || key] = window.layers[key];
     }
