@@ -159,37 +159,33 @@ async function findClosestCommunityName(lat, lng) {
 
 
 async function loadAQHIFromAB(clickLat, clickLng) {
-
-    const name = await findClosestCommunityName(clickLat, clickLng);
-  
-    const url =
-    "https://data.environment.alberta.ca/EdwServices/aqhi/odata/CommunityAqhis?$format=json";
-  
-    const r = await fetch(url);
-    const data = await r.json();
-  
-    const match = data.value.find(c =>
-      c.CommunityName.toLowerCase() === name.toLowerCase()
-    );
-  
-    if (!match) {
-      console.error("No Alberta match for:", name);
-      return;
-    }
-  
-    Object.assign(window.aqhiData, {      
-      current: {
-        station: match.CommunityName,
-        value: Number(match.Aqhi),
-        time: match.ReadingDateTime || match.ReadingDate   // ReadingDateTime carries the -06:00 offset; ReadingDate has none and was read in the visitor's own zone
-      },
-      forecast: {
-        today: Number(match.ForecastToday),
-        tonight: Number(match.ForecastTonight),
-        tomorrow: Number(match.ForecastTomorrow)
-      }
-    });
+  // Nearest community straight from Alberta's own list, which carries coordinates (js/data.js, 2026-12-24). The
+  // old way took the nearest Environment Canada name and looked it up here by name: 23 of Alberta's 45
+  // communities aren't on Environment Canada's list and 3 are named differently, so many clicks matched nothing
+  // and the panel quietly kept the previous town.
+  const match = await window.nearestABCommunity(clickLat, clickLng);
+  if (!match) {
+    console.warn("No Alberta AQHI community within 150 km of", clickLat, clickLng);
+    window.aqhiData.current = null;
+    window.aqhiData.forecast = null;
+    window.aqhiData.none = true;
+    return;
   }
+  window.aqhiData.none = false;
+  Object.assign(window.aqhiData, {
+    current: {
+      station: match.CommunityName + (match.dist_km > 25 ? ` (${Math.round(match.dist_km)} km away)` : ""),
+      value: Number(match.Aqhi),
+      time: match.ReadingDateTime || match.ReadingDate   // ReadingDateTime carries the -06:00 offset; ReadingDate has none and was read in the visitor's own zone
+    },
+    forecast: {
+      // null (not Number(null) = 0) when Alberta has no forecast: "N/A" late in the day, or "Area not forecasted"
+      today: window.abNum(match.ForecastToday),
+      tonight: window.abNum(match.ForecastTonight),
+      tomorrow: window.abNum(match.ForecastTomorrow)
+    }
+  });
+}
 
 
 
@@ -200,6 +196,12 @@ async function loadAQHIFromAB(clickLat, clickLng) {
 function drawAQHIPanel() {
 
   const C = window.aqhiData;
+  if (C && C.none) {   // clicked too far from any Alberta AQHI community (or Alberta's feed unreachable)
+    const el = document.getElementById("aqhi-content");
+    if (el) el.innerHTML = `<div style="font-size:14px;">No Alberta AQHI community within 150 km of this spot, or Alberta's feed is not answering.</div>
+      <div id="panel-weather" style="margin-top:10px;padding-top:8px;border-top:1px solid #ccc;font-size:13px;"></div>`;
+    return;
+  }
   if (!C || !C.current) return;
 
   const v0 = safeRound(C.current.value);

@@ -846,3 +846,43 @@ window.addECBackupMarkers = async function (map, size) {
   });
   return b.points.length;
 };
+
+// ---------------------------------------------------------------------------------------------------------
+// Nearest Alberta AQHI community (Kevin 2026-12-24). The click/tap panels used to take the nearest name from
+// Environment Canada's Canada-wide list and look it up in Alberta's list by name. Only 22 of Alberta's 45
+// communities are in Environment Canada's list, three names differ ("Sturgeon County", "Lamont County",
+// "Wood Buffalo - south"), and near a border the nearest name could be in BC/SK, so many clicks got
+// "No regional forecast" or a farther town (the desktop panel kept the previous town). Alberta's own
+// CommunityAqhis carries each community's coordinates via $expand, so pick the nearest one directly.
+// ---------------------------------------------------------------------------------------------------------
+window.AB_COMMUNITY_URL = "https://data.environment.alberta.ca/EdwServices/aqhi/odata/CommunityAqhis?$format=json&$expand=" +
+  encodeURIComponent("Community($select=Latitude,Longitude)");
+window._abCommCache = null;
+window.loadABCommunities = function () {          // [{...CommunityAqhis row, lat, lon}], re-read every 10 min
+  const c = window._abCommCache;
+  if (c && Date.now() - c.at < 10 * 60e3) return c.p;
+  const p = fetch(window.AB_COMMUNITY_URL).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(d => (d.value || []).map(x => ({ ...x, lat: Number(x.Community?.Latitude), lon: Number(x.Community?.Longitude) }))
+                              .filter(x => isFinite(x.lat) && isFinite(x.lon)));
+  p.catch(() => { window._abCommCache = null; });
+  window._abCommCache = { at: Date.now(), p };
+  return p;
+};
+// Nearest community 150 km or closer that has a number in `field` ("Aqhi" by default; may be a list, any one
+// counts, e.g. ["ForecastToday","ForecastTonight","ForecastTomorrow"]), with dist_km; null when none (or Alberta's
+// feed is unreachable). Nine communities are "Area not forecasted" (forecast fields null).
+window.abNum = v => (v === null || v === undefined || String(v).trim() === "" || !isFinite(Number(v))) ? null : Number(v);
+window.nearestABCommunity = async function (lat, lon, field, maxKm) {
+  const fs = Array.isArray(field) ? field : [field || "Aqhi"], lim = maxKm || 150;
+  let list;
+  try { list = await window.loadABCommunities(); } catch (e) { return null; }
+  const R = 6371, rad = d => d * Math.PI / 180;
+  let best = null;
+  list.forEach(x => {
+    if (!fs.some(f => window.abNum(x[f]) !== null)) return;
+    const a = Math.sin(rad(x.lat - lat) / 2) ** 2 + Math.cos(rad(lat)) * Math.cos(rad(x.lat)) * Math.sin(rad(x.lon - lon) / 2) ** 2;
+    const d = 2 * R * Math.asin(Math.sqrt(a));
+    if (d <= lim && (!best || d < best.dist_km)) best = { ...x, dist_km: d };
+  });
+  return best;
+};

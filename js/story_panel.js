@@ -19,7 +19,7 @@
 //
 // Page-local: nothing in the shared js/ files calls this, and it only reads
 // globals they already set (map, AppData, NPRI_FC, stationSmokeForecast,
-// getAQHIColor, getAQHIHealthMessage, findClosestCommunityName).
+// getAQHIColor, getAQHIHealthMessage, nearestABCommunity in data.js).
 
 (function () {
 
@@ -34,7 +34,6 @@
   ];
 
   const DAILY_URL = "https://status.krmenvironmental.com/data/station_daily.json";
-  const COMMUNITY_URL = "https://data.environment.alberta.ca/EdwServices/aqhi/odata/CommunityAqhis?$format=json";
 
   // Alberta limits the dials and calendar are read against: [value, name,
   // averaging]. All 1-hour, the same ones gauges.js uses. PM2.5 is the 1-hour
@@ -205,13 +204,11 @@
     return dailyP;
   }
 
-  let commP = null;
+  // Nearest Alberta community that has a forecast, from Alberta's own list with coordinates (js/data.js
+  // nearestABCommunity, 2026-12-24); the old name lookup via Environment Canada's list missed many communities.
   async function communityForecast(st) {
-    if (typeof window.findClosestCommunityName !== "function") return null;
-    commP = commP || fetch(COMMUNITY_URL).then(r => r.json());
-    commP.catch(() => { commP = null; });
-    const [name, data] = await Promise.all([window.findClosestCommunityName(st.lat, st.lon), commP]);
-    const m = (data?.value || []).find(c => c.CommunityName?.toLowerCase() === name?.toLowerCase());
+    if (typeof window.nearestABCommunity !== "function") return null;
+    const m = await window.nearestABCommunity(st.lat, st.lon, ["ForecastToday", "ForecastTonight", "ForecastTomorrow"]);
     return m ? { name: m.CommunityName, today: m.ForecastToday, tonight: m.ForecastTonight, tomorrow: m.ForecastTomorrow } : null;
   }
 

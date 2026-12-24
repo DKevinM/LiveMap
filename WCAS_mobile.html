@@ -289,7 +289,7 @@
   Data: Alberta Environment and Protected Areas &middot; West Central Airshed Society. Weather: Open-Meteo. For the full interactive map with all layers, sensors, and grids, use the <a href="WCAS_public.html">full WCAS map</a>.
 </footer>
 
-<script src="js/data.js?v=20261224a"></script>
+<script src="js/data.js?v=20261224b"></script>
 <script src="js/data_notice.js"></script>
 <script src="js/purpleair.js?v=20261123b"></script>
 <script src="js/weather.js?v=20261124a"></script>
@@ -438,27 +438,6 @@
   // Same building blocks as the full desktop map's click popup
   // (js/click_engine.js + js/aqhi.js's regional lookup), reshaped into a
   // mobile card instead of a Leaflet popup.
-  let communityFC = null;
-  let communityAqhiList = null;
-
-  async function getCommunityFC() {
-    if (!communityFC) {
-      communityFC = await fetch(
-        "https://raw.githubusercontent.com/DKevinM/CAN_AQHI/main/data/aqhi_observations.geojson"
-      ).then(r => r.json());
-    }
-    return communityFC;
-  }
-
-  async function getCommunityAqhiList() {
-    if (!communityAqhiList) {
-      communityAqhiList = await fetch(
-        "https://data.environment.alberta.ca/EdwServices/aqhi/odata/CommunityAqhis?$format=json"
-      ).then(r => r.json()).then(d => d.value || []);
-    }
-    return communityAqhiList;
-  }
-
   // Alberta's regional/community AQHI - the official forecast value for
   // wherever was tapped, distinct from any single instrument's raw reading.
   async function nearestRegionalAqhi(lat, lon) {
@@ -467,25 +446,19 @@
     const ecTown = await window.nearestECTown(lat, lon, 1000);
     if (ecTown) return { community: ecTown.name, aqhi: Math.max(1, Math.round(ecTown.aqhi)), source: "ec", time: ecTown.t,
                          dist_km: ecTown.dist_km };
-    const fc = await getCommunityFC();
-    let name = null, minDist = Infinity;
-    (fc.features || []).forEach(f => {
-      const [flon, flat] = f.geometry.coordinates;
-      const d = haversineKm(lat, lon, flat, flon);
-      if (d < minDist) { minDist = d; name = f.properties.name; }
-    });
-    if (!name) return null;
-
-    const list = await getCommunityAqhiList();
-    const match = list.find(c => c.CommunityName && c.CommunityName.toLowerCase() === name.toLowerCase());
+    // Nearest Alberta community straight from Alberta's own list (js/data.js nearestABCommunity, 2026-12-24); the old
+    // Environment Canada name lookup missed 23 of Alberta's 45 communities and 3 differently-named ones.
+    const match = await window.nearestABCommunity(lat, lon);
     if (!match) return null;
 
     return {
       community: match.CommunityName,
+      dist_km: match.dist_km,
       aqhi: Number(match.Aqhi),
-      forecastToday: Number(match.ForecastToday),
-      forecastTonight: Number(match.ForecastTonight),
-      forecastTomorrow: Number(match.ForecastTomorrow)
+      forecastToday: window.abNum(match.ForecastToday),       // null, not 0, when Alberta has no forecast
+      forecastTonight: window.abNum(match.ForecastTonight),
+      forecastTomorrow: window.abNum(match.ForecastTomorrow),
+      noForecast: [match.ForecastToday, match.ForecastTonight, match.ForecastTomorrow].every(v => window.abNum(v) === null)
     };
   }
 
@@ -576,7 +549,7 @@
       document.getElementById("tap-aqhi-line").textContent =
         regional.source === "ec"
           ? `Environment Canada (Alberta's feed is down) · ${regional.community}, ${Math.round(regional.dist_km)} km away · ${window.ecTimeLabel(regional.time)}`
-          : `Regional AQHI (Alberta forecast) · ${regional.community}`;
+          : `Regional AQHI (Alberta forecast) · ${regional.community}${regional.dist_km > 25 ? `, ${Math.round(regional.dist_km)} km away` : ""}`;
       panel.className = "panel " + riskClass(health ? health.risk : null);
       document.getElementById("tap-health").innerHTML = health ? `
         <div class="health-msg">
@@ -589,7 +562,7 @@
         </div>
         ${regional.source === "ec" ? "" : `<div class="health-msg">
           <span class="label">Forecast</span>
-          Today ${fmtAqhi(regional.forecastToday)} · Tonight ${fmtAqhi(regional.forecastTonight)} · Tomorrow ${fmtAqhi(regional.forecastTomorrow)}
+          ${regional.noForecast ? `Alberta doesn't forecast ${regional.community}` : `Today ${fmtAqhi(regional.forecastToday)} · Tonight ${fmtAqhi(regional.forecastTonight)} · Tomorrow ${fmtAqhi(regional.forecastTomorrow)}`}
         </div>`}
       ` : "";
     }).catch(() => {
