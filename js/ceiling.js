@@ -6,7 +6,7 @@
 // to be wood smoke held under a 3-6 m ceiling with calm wind.
 //
 // What it shows: a grey-brown haze over places where the air near the ground cannot mix upward, darker =
-// lower ceiling (HRDPS model mixing height: under 50 m "trapped", 50-200 m "low", 200-500 m "fair", clear
+// lower ceiling (HRDPS model mixing height: under 100 m "trapped", 100-200 m "low", 200-500 m "fair", clear
 // above). Hover (or tap) for the ceiling height, how much warmer the air is 120 m up, and the wind.
 // The legend has the latest Stony Plain weather balloon (twice a day) next to the model at Stony Plain.
 //
@@ -24,7 +24,7 @@
   const STEP = 4;                       // screen pixels per sample
 
   // haze opacity from mixing height (m): smooth, so class edges don't look like hard boxes
-  const KNOTS = [[0, 0.58], [50, 0.5], [200, 0.3], [500, 0.0]];
+  const KNOTS = [[0, 0.58], [100, 0.5], [200, 0.3], [500, 0.0]];   // trapped < 100 m (Kevin 2026-12-25, checked vs Stony Plain balloons)
   function alphaOf(h) {
     if (!(h >= 0)) return 0;
     for (let k = 1; k < KNOTS.length; k++) {
@@ -230,7 +230,7 @@
         const sw = a => `<span style="display:inline-block;width:14px;height:10px;background:rgba(${HAZE.join(",")},${a});margin-right:5px;vertical-align:middle;border:1px solid #ddd"></span>`;
         d.innerHTML = `<b>Air ceiling</b> <a href="#" class="cl-tog" style="float:right;font-size:11px">hide</a><br>` +
           `<small class="cl-when">Loading…</small>` +
-          `<div class="cl-body">${sw(0.55)}Trapped: under 50 m<br>${sw(0.4)}Low: 50–200 m<br>${sw(0.16)}Fair: 200–500 m<br>` +
+          `<div class="cl-body">${sw(0.55)}Trapped: under 100 m<br>${sw(0.4)}Low: 100–200 m<br>${sw(0.16)}Fair: 200–500 m<br>` +
           `${sw(0)}Mixes well: over 500 m<br>` +
           `<small style="color:#666">Under a low ceiling, smoke and exhaust stay near the ground and readings climb.</small>` +
           `<hr style="border:0;border-top:1px solid #eee;margin:5px 0"><div class="cl-balloon"></div>` +
