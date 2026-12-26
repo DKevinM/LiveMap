@@ -39,13 +39,14 @@
       showACABoundary: true,
 
       winterOutlookOnly: true,   // show the Winter Storm Outlook in winter; no Thunderstorm Outlook in summer
+      fixedRoses: true,          // 2026-12-26 Kevin: live 7-day roses, drawn at a readable size (js/rose_fixed.js)
       overlays: [
         "stations",
         "purpleair",
         // "eaqhi",
-        // "rose_pm25",
-        // "rose_no2",
-        // "rose_so2",
+        "rose_pm25",
+        "rose_no2",
+        "rose_so2",
         // "weather_radar",
         "weather_wind_u",
         // "weather_lightning",
@@ -245,6 +246,7 @@
 <!-- MAP -->
 <script src="js/nav_fixes.js" defer></script>
 <script src="js/map.js?v=20261124b" defer></script>
+<script src="js/rose_fixed.js?v=20261226a" defer></script>
 
 <!-- OTHER -->
 <script src="js/purpleair.js?v=20261123b" defer></script>
@@ -380,6 +382,16 @@ window.renderDNAChartInto = function (containerId, rows, aqhiVal) {
         <p>So we combine each sensor&rsquo;s reading with the ozone and nitrogen dioxide levels in the area, from Environment and Climate Change Canada. Together they give an estimated AQHI for that spot.</p>
         <p>We also check each sensor&rsquo;s readings and leave out ones that look faulty.</p>
         <p><b>It is an estimate, not an official reading.</b></p>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span>What the roses show<small>PM2.5, NO2 and SO2 Rose layers</small></span></summary>
+      <div class="body">
+        <p>A rose is a ring around a station. Each petal points to where the wind was coming <b>from</b>. A longer petal means the air was dirtier when the wind blew from that way.</p>
+        <p>The colours in a petal split it by wind speed: blue is calm, green is light, orange is moderate and dark red is strong wind.</p>
+        <p>Roses use the last 7 days of hourly readings and update every hour. These readings are not yet checked, so they can change.</p>
+        <p>Hover over a petal for its number. Click a rose for the full table.</p>
       </div>
     </details>
 
