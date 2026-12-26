@@ -57,6 +57,45 @@ window.gridDataAge = function(geojson) {
   return { stale: hours > window.GRID_STALE_HOURS, hours, label };
 };
 
+// Alberta 3-hour forecast "unavailable" (Kevin 2026-12-26). When the forecast run fails or Alberta's readings
+// are too old, AB_AQHI_Forecast/run_cubist_forecast.sh publishes an empty grid with "unavailable": true instead of
+// leaving the last forecast up. Then the layer draws nothing, and while the layer is switched on a short note says why.
+window.setForecastUnavailable = function(groupName, geojson, layerGroup) {
+  if (groupName !== "Alberta_FORECAST_3H" || !layerGroup) return;
+  window._fcUnavailable = !!(geojson && geojson.unavailable);
+  window._fcUnavailableSince = geojson && geojson.since_utc;
+  const update = () => {
+    const show = window._fcUnavailable && window.map && window.map.hasLayer(layerGroup);
+    let el = document.getElementById("forecast-unavailable-note");
+    if (!show) { if (el) el.remove(); return; }
+    if (el) return;
+    const mapDiv = document.getElementById("map");
+    if (!mapDiv) return;
+    const t = Date.parse(window._fcUnavailableSince || "");
+    const since = isFinite(t) ? " since " + new Date(t).toLocaleString("en-CA", { month: "short", day: "numeric",
+      hour: "numeric", minute: "2-digit", timeZone: window.AB_TZ || "Etc/GMT+6" }) + " MDT" : "";
+    el = document.createElement("div");
+    el.id = "forecast-unavailable-note";
+    el.setAttribute("role", "status");
+    el.style.cssText = "position:absolute;bottom:28px;left:50%;transform:translateX(-50%);z-index:1000;max-width:420px;" +
+      "background:#fff8e1;border:1px solid #e0b84f;border-radius:6px;padding:6px 28px 6px 10px;font:13px sans-serif;" +
+      "box-shadow:0 1px 4px rgba(0,0,0,.25)";
+    el.innerHTML = "<b>3-hour AQHI forecast unavailable</b>" + since + ". It can't be made from current Alberta " +
+      "readings right now, so none is shown. Current readings are not affected." +
+      '<button type="button" aria-label="Dismiss" style="position:absolute;top:2px;right:6px;border:0;background:none;' +
+      'font-size:16px;cursor:pointer">&times;</button>';
+    el.querySelector("button").addEventListener("click", () => el.remove());
+    ["click", "dblclick", "mousedown", "touchstart", "wheel", "pointerdown"].forEach(ev =>
+      el.addEventListener(ev, e => e.stopPropagation()));
+    mapDiv.appendChild(el);
+  };
+  if (!layerGroup._fcNoteHooked) {
+    layerGroup.on("add remove", () => setTimeout(update, 0));
+    layerGroup._fcNoteHooked = true;
+  }
+  update();
+};
+
 // Environment Canada backup (Kevin 2026-12-24, after the Dec 21-23 Alberta outage). Alberta's stations kept
 // reporting to Environment Canada while Alberta's own feed was down. scripts/aqhi_failover/ec_ab_backup.py
 // sets "active" only when Alberta's AQHI is over 3 h old; then these town readings are drawn as squares
@@ -106,6 +145,8 @@ async function loadAQHIGroup(groupName) {
     const res = await fetchFresh(url);
     const geojson = await res.json();
     const gridAge = window.gridDataAge(geojson);
+    window.setForecastUnavailable(groupName, geojson, layerGroup);
+    if (geojson && geojson.unavailable) continue;
 
     // Canvas + no simplification (2026-11-24, Kevin: "the grid for parkland county did not work"). The town
     // grids (Edmonton/Strathcona/Parkland) are 0.35 x 0.56 km cells; at the opening zoom each cell is under a
