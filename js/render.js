@@ -960,6 +960,7 @@ window.renderMap = async function () {
 
     // enableStationHistory: false hides only this station link (AB_Overview,
     // 2026-10-01); the PurpleAir history link still follows enableHistory.
+    // showGaugesLink: false drops the "View gauges" link (public WCAS + ACA maps, Kevin 2026-12-30)
     const showHistory = window.APP_CONFIG?.enableHistory === true &&
       window.APP_CONFIG?.enableStationHistory !== false;
     const historyLink = showHistory
@@ -1051,8 +1052,8 @@ window.renderMap = async function () {
       ${imageHTML}
       <hr>
       ${historyLink}
-      <a href="gauges.html?station=${encodeURIComponent(stationName)}" target="_blank">
-        View gauges</a>
+      ${window.APP_CONFIG?.showGaugesLink === false ? "" : `<a href="gauges.html?station=${encodeURIComponent(stationName)}" target="_blank">
+        View gauges</a>`}
       ${dnaChartHTML}
     `;
 
