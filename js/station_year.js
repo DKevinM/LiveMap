@@ -242,6 +242,10 @@
   const liveDname = i => { const dt = new Date(liveDay0() + i * 864e5); return `${MON[dt.getUTCMonth()]} ${dt.getUTCDate()}`; };
   const liveN = () => liveDoc && liveDoc.stations ? Object.keys(liveDoc.stations).length : 0;
   function throughText(doc) { const [y, m, d] = doc.through.split("-").map(Number); return `${MON[m - 1]} ${d}, ${y}`; }
+  // a station whose validated record ends before the network's (ACA's government-validated stations) carries "thru"
+  const thruOf = n => (calDoc.stations[n] && calDoc.stations[n].thru) || calDoc.through;
+  const earlyNames = names => names.filter(n => thruOf(n) < calDoc.through);
+  const earlyText = names => earlyNames(names).map(n => `${nice(n)} to ${throughText({ through: thruOf(n) })}`).join(", ");
 
   // ---------- the sheet ----------
   let cur = { st: null, k: null };
@@ -301,11 +305,11 @@
     cur.k = o[0];
     try { sessionStorage.setItem("syPick", cur.k); } catch (e) {}
     const arr = s.p[o[0]] || [];
-    const start = Date.UTC(YEAR, 0, 1), thr = doc.through;
+    const start = Date.UTC(YEAR, 0, 1), thr = s.thru || doc.through;
     const what = o[3] === 1 ? "highest hour each day" : "daily average";
 
     $("sy-sub").innerHTML =
-      `Validated data: checked and corrected before it is reported to Alberta Environment. Jan 1 to ${throughText(doc)}; ` +
+      `Validated data: checked and corrected before it is reported to Alberta Environment. Jan 1 to ${throughText({ through: thr })}; ` +
       (ls ? `days after that, <b>outlined with a dashed line</b>, are live readings from Alberta&rsquo;s feed. They are not validated yet and are replaced once the month is signed off. `
         : `later months are added once they are signed off. `) + (s.note ? `<b>${esc(s.note)}</b>` : "");
     $("sy-pick").innerHTML = opts.map(x =>
@@ -476,23 +480,31 @@
   function mergeLive(sd, lv) {
     const ls = lv && lv.stations && lv.stations[sd.name];
     if (!ls) return sd;
-    const lt0 = Date.parse(lv.h0 + ":00Z"), gap = Math.round((lt0 - t0of(sd)) / 36e5) - sd.n;
-    if (gap < 0) return sd;
-    const h = {};
+    const lt0 = Date.parse(lv.h0 + ":00Z"), off = Math.round((lt0 - t0of(sd)) / 36e5);
+    if (off < 0) return sd;
+    // the station's own first live hour: its validated record may end before the network's ("thru")
+    const own = Math.max(off, Math.round((Date.parse((ls.from || lv.from) + "T01:00Z") - t0of(sd)) / 36e5));
+    const n = Math.max(sd.n, off + lv.n), h = {};
     new Set([...Object.keys(sd.h), ...Object.keys(ls.h)]).forEach(k => {
-      h[k] = (sd.h[k] || new Array(sd.n).fill(null)).concat(new Array(gap).fill(null), ls.h[k] || new Array(lv.n).fill(null));
+      const a = (sd.h[k] || []).slice(0, own), b = ls.h[k] || [];
+      while (a.length < own) a.push(null);
+      for (let j = own; j < n; j++) a.push(b[j - off] != null ? b[j - off] : null);
+      h[k] = a;
     });
-    return Object.assign({}, sd, { h, n: sd.n + gap + lv.n, liveFrom: lt0 - 36e5 });
+    return Object.assign({}, sd, { h, n, vn: own, liveFrom: t0of(sd) + (own - 1) * 36e5 });
   }
-  function shadeLive(L, sds, avg) {
-    const s = sds.find(x => x && x.liveFrom);
-    if (avg === "30" || !s || !liveEndMs()) return "";
-    const x0 = tsStr(s.liveFrom), x1 = tsStr(liveEndMs());
+  function shadeLive(L, sds, avg, fromNet) {
+    const ss = sds.filter(x => x && x.liveFrom);
+    if (avg === "30" || !ss.length || !liveEndMs()) return "";
+    const net0 = Date.parse(calDoc.through + "T00:00Z") + 864e5;
+    const x0 = tsStr(fromNet ? Math.max(net0, Math.min(...ss.map(x => x.liveFrom))) : Math.min(...ss.map(x => x.liveFrom))), x1 = tsStr(liveEndMs());
     L.shapes = (L.shapes || []).concat([{ type: "rect", xref: "x", yref: "paper", x0, x1, y0: 0, y1: 1, layer: "below",
       fillcolor: "rgba(224,161,0,0.13)", line: { width: 0 } }]);
     L.annotations = (L.annotations || []).concat([{ xref: "x", x: x0, xanchor: "left", yref: "paper", y: 1, yanchor: "top", showarrow: false,
       text: " Live, not yet validated", font: { size: 11, color: "#8a6100" } }]);
-    return "Shaded part: live readings from Alberta's feed, not yet validated.";
+    const early = fromNet ? earlyText(ss.map(x => x.name)) : "";
+    return "Shaded part: live readings from Alberta's feed, not yet validated." +
+      (early ? ` Validated data ends earlier at: ${early}; after that the line is live readings too.` : "");
   }
   function dailyMeans(a, k) {
     const out = [];
@@ -700,7 +712,7 @@
     plot.style.height = "";
     let note = cmp.view === "stack" ? stackIt(L, traces, traces.map(() => ({ k, unit: axisKey(k) })), plot, cmp.avg, 110, true)
       : traces.length ? addLimit(L, cmp.avg, k, "y", maxOf(traces)) : "";
-    note = [note, shadeLive(L, sds, cmp.avg)].filter(Boolean).join(" ");
+    note = [note, shadeLive(L, sds, cmp.avg, true)].filter(Boolean).join(" ");
     if (miss.length) note = (cmp.avg === "30" ? "No 30-minute data for: " : "No data for: ") + miss.join(", ") + ". " + note;
     msg.textContent = note;
     Plotly.react(plot, traces, L, PCFG);
@@ -712,12 +724,14 @@
       // and, for a closed station, to its last one
       const fst = a.findIndex(v => v != null);
       let lst = a.length - 1; if (!st[n].gov) while (lst >= 0 && a[lst] == null) lst--;
-      const i0 = Math.max(0, fst, Math.round((p0 + 36e5 - t0) / 36e5)), i1 = Math.min(a.length, lst + 1, Math.round((p1 + 36e5 - t0) / 36e5));
+      const vEndI = !liveMon && sd.vn != null ? sd.vn : a.length;   // validated hours only (station's own "thru")
+      const i0 = Math.max(0, fst, Math.round((p0 + 36e5 - t0) / 36e5)), i1 = Math.min(a.length, vEndI, lst + 1, Math.round((p1 + 36e5 - t0) / 36e5));
       let c = 0, sum = 0, mx = -Infinity, mxI = -1, o1 = 0;
       for (let j = i0; j < i1; j++) { const v = a[j]; if (v == null) continue; c++; sum += v; if (v > mx) { mx = v; mxI = j; } if (lim1 && v > lim1[0]) o1++; }
       const d = dailyMeans(a, k), d0 = Math.round((p0 - Y0) / 864e5), d1 = Math.round((p1 - Y0) / 864e5);
       let dm = -Infinity, dmI = -1, o24 = 0;
-      for (let j = d0; j < d1; j++) { const v = d[j]; if (v == null) continue; if (v > dm) { dm = v; dmI = j; } if (lim24 && v > lim24[0]) o24++; }
+      const dEnd = Math.min(d1, Math.floor((t0 - 36e5 + i1 * 36e5 - Y0) / 864e5));
+      for (let j = d0; j < dEnd; j++) { const v = d[j]; if (v == null) continue; if (v > dm) { dm = v; dmI = j; } if (lim24 && v > lim24[0]) o24++; }
       let m30 = null, o30 = 0;
       if (lim30 && sd.m30 && sd.m30[k]) {
         const b = sd.m30[k], tb = Date.parse(sd.m30_0 + ":00Z");
@@ -746,7 +760,7 @@
         const a = sds[i].h[k] || [], t0 = t0of(sds[i]), y = [];
         for (let m = 0; m < tm; m++) {
           const j0 = Math.round((Date.UTC(YEAR, m, 1) + 36e5 - t0) / 36e5), j1 = Math.round((Date.UTC(YEAR, m + 1, 1) + 36e5 - t0) / 36e5);
-          const s = a.slice(Math.max(0, j0), j1).filter(v => v != null);
+          const s = a.slice(Math.max(0, j0), Math.min(j1, sds[i].vn != null ? sds[i].vn : a.length)).filter(v => v != null);
           y.push(s.length >= 24 * 10 ? rnd(k, s.reduce((p, q) => p + q, 0) / s.length) : null);
         }
         return { type: "bar", name: nice(n), x: MON.slice(0, tm), y, marker: { color: SCOL[n] },
@@ -758,7 +772,8 @@
     }
     $("sy-cfine").textContent =
       (liveN() ? (liveMon ? `This month: live readings from Alberta's feed, not yet validated; only the ${liveN()} stations on the feed have them. `
-        : `Table and monthly averages: validated data only (Jan 1 to ${throughText(calDoc)}). `) : "") +
+        : `Table and monthly averages: validated data only (Jan 1 to ${throughText(calDoc)}` +
+          (earlyText(names) ? `; ${earlyText(names)}` : "") + `). `) : "") +
       "Hours with data: share of hours in the period with a valid reading (calibrations, maintenance and outages take some out), " +
       "counted from a station's first reading and, for a closed station, to its last. " +
       "Highest hour times are the end of the hour, Alberta standard time (MST). Highest day: highest 24-hour average, midnight to midnight, 18 or more hours. " +

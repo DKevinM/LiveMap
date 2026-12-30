@@ -441,5 +441,8 @@ function closeHowTo() {
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeHowTo(); });
 // Opens only from the header button (Kevin 2026-10-01: no automatic pop-up).
 </script>
+<!-- 2026 record: calendars, trends, station comparison (shared js/station_year.js, 2026-12-30) -->
+<script>window.STATION_YEAR = { base: "https://status.krmenvironmental.com/livemap/data/station_year/aca/" };</script>
+<script src="js/station_year.js?v=20261230e" defer></script>
 </body>
 </html>
