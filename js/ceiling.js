@@ -71,6 +71,17 @@
     v.forEach((q, k) => { if (q !== null) { s += q * w[k]; ws += w[k]; } });
     return ws > 0.3 ? s / ws : null;
   }
+  // 1 inside the data box, fading to 0 over the last FADE_KM at its edges, so the haze
+  // thins away instead of stopping at a straight line (Kevin 2026-12-30)
+  // (box edges are in BC, NWT, SK and Washington, so Alberta keeps full strength)
+  const FADE_KM = 150;
+  const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  function edgeFade(d, lat, lon) {
+    const g = d.grid, x = (lon - g.lo1) / g.dx, y = (g.la1 - lat) / g.dy;
+    const kx = Math.min(x, g.nx - 1 - x) * g.dx * 111.32 * Math.cos(lat * Math.PI / 180);
+    const ky = Math.min(y, g.ny - 1 - y) * g.dy * 111.32;
+    return smooth(kx / FADE_KM) * smooth(ky / FADE_KM);   // product rounds the corners
+  }
   function classOf(h) {
     const cl = (index && index.classes) || [];
     return cl.find(c => c.max === null || h < c.max) || cl[cl.length - 1];
@@ -181,7 +192,7 @@
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const ll = m.containerPointToLatLng([x * STEP + STEP / 2, y * STEP + STEP / 2]);
-          const a = alphaOf(sample(d, "pbl", ll.lat, ll.lng));
+          const a = alphaOf(sample(d, "pbl", ll.lat, ll.lng)) * edgeFade(d, ll.lat, ll.lng);
           if (a <= 0) continue;
           const k = (y * w + x) * 4;
           px[k] = HAZE[0]; px[k + 1] = HAZE[1]; px[k + 2] = HAZE[2]; px[k + 3] = Math.round(a * 255);

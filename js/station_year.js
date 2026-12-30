@@ -26,6 +26,9 @@
   // "Now" tab (2026-12-30, Kevin: "when clicking on a station we see the data similar to the squamish nation - but the
   // calendar plot not needed"): latest readings, last 24 hours and dials, from live.json. Off unless the page sets now: true.
   const NOW = !!CFG0.now;
+  // nowRows: each measure's dial sits in its own table row, after its trend line, with the limit in words before them
+  // (Kevin 2026-12-30: "line up the gauges next to the 24hr spark line ... so they act as one continuous data"). Test pages only.
+  const NOW_ROWS = !!CFG0.nowRows;
 
   // ---------- styles ----------
   const css = `
@@ -95,26 +98,57 @@
   #sy .aqcard .fine { margin: 2px 0 0; }
   #sy h3.nowh { font-size: 15px; margin: 14px 0 6px; }
   @media (max-width: 640px) { #sy .aqbig { width: 84px; height: 84px; font-size: 40px; } #sy .aqrisk { font-size: 20px; } }
+  #sy table.nowt.rows td { vertical-align: middle; }
+  #sy table.nowt.rows td.lim { white-space: normal; min-width: 120px; max-width: 170px; line-height: 1.25; }
+  #sy table.nowt.rows td.dl { padding: 2px 6px; width: 70px; }
+  #sy table.nowt.rows td.dl svg { width: 62px; height: 56px; display: block; }
+  #sy table.nowt.rows td.dl svg text { font-size: 9px; fill: #5b6672; }
+  #sy table.nowt.rows tr.dr td svg[aria-label="last 24 hours"] { width: 148px; height: 35px; }
+  @media (max-width: 640px) {   /* phone: each measure as a small card - name + reading, trend line, dial; numbers below */
+    #sy table.nowt.rows, #sy table.nowt.rows tbody { display: block; }
+
+    #sy table.nowt.rows tr.dr { display: grid; grid-template-columns: minmax(0, 1fr) 112px 64px; column-gap: 6px; align-items: center;
+      border-bottom: 1px solid #e3e7ec; padding: 5px 0; }
+    #sy table.nowt.rows tr.dr td { border: 0; padding: 1px 4px; white-space: normal; max-width: none; min-width: 0; }
+    #sy table.nowt.rows tr.dr td:empty { display: none; }
+    #sy table.nowt.rows tr.dr td:nth-child(1) { grid-column: 1; grid-row: 1; font-weight: 600; }
+    #sy table.nowt.rows tr.dr td:nth-child(2) { grid-column: 1; grid-row: 2; }
+    #sy table.nowt.rows tr.dr td:nth-child(3) { grid-column: 1 / 3; grid-row: 3; font-size: 12px; color: #4b5763; }
+    #sy table.nowt.rows tr.dr td:nth-child(3)::before { content: "24 h average "; }
+    #sy table.nowt.rows tr.dr td:nth-child(4) { grid-column: 1 / 3; grid-row: 4; font-size: 12px; color: #4b5763; }
+    #sy table.nowt.rows tr.dr td:nth-child(4)::before { content: "24 h low to high "; }
+    #sy table.nowt.rows tr.dr td:nth-child(5) { grid-column: 1 / 4; grid-row: 5; font-size: 12px; }
+    #sy table.nowt.rows tr.dr td:nth-child(5) br { display: none; }
+    #sy table.nowt.rows tr.dr td:nth-child(6) { grid-column: 2; grid-row: 1 / 3; }
+    #sy table.nowt.rows tr.dr td:nth-child(7) { grid-column: 3; grid-row: 1 / 4; }
+    #sy table.nowt.rows tr.dr td svg[aria-label="last 24 hours"] { width: 108px; height: 26px; }
+    #sy table.nowt.rows tr:not(.dr) { display: block; }
+    #sy table.nowt.rows tr.hd { display: none; }
+  }
   #sy span.small { font-size: 12px; color: #5b6672; }
   #sy .nowtop { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 0 0 10px; }
   #sy .aqb { min-width: 46px; height: 46px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font: 700 22px system-ui; }
   #sy .nowgrid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px 22px; align-items: start; }
   @media (max-width: 860px) { #sy .nowgrid { grid-template-columns: 1fr; } }
   #sy .tw { overflow-x: auto; }
-  #sy table.nowt { border-collapse: collapse; width: 100%; font-size: 13px; }
+  #sy table.nowt { border-collapse: collapse; width: 100%; font-size: 15px; }
   #sy table.nowt th, #sy table.nowt td { padding: 4px 8px; border-bottom: 1px solid #e3e7ec; text-align: left; white-space: nowrap; }
-  #sy table.nowt th { font-weight: 600; color: #4b5763; font-size: 12px; }
+  #sy table.nowt th { font-weight: 600; color: #4b5763; font-size: 13.5px; }
   #sy table.nowt th.sect { padding-top: 10px; color: #1d2733; font-size: 13px; }
   #sy table.nowt .nr { color: #8a6100; font-style: italic; }
-  #sy .gauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-  #sy .gg { text-align: center; border: 1px solid #e3e7ec; border-radius: 10px; padding: 6px 4px; font-size: 12px; }
-  #sy .gg svg { width: 84px; height: 76px; display: block; margin: 0 auto; }
+  #sy .gauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  #sy .gg { text-align: center; border: 1px solid #e3e7ec; border-radius: 10px; padding: 6px 4px; font-size: 13.5px; }
+  #sy .gg svg { width: 92px; height: 83px; display: block; margin: 0 auto; }
   #sy .gg svg text { font-size: 9px; fill: #5b6672; }
-  #sy .gg b { display: block; font-size: 14px; }
+  #sy .gg b { display: block; font-size: 16px; }
   #sy .gg span { color: #5b6672; display: block; }
   #sy .key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; font-size: 12px; color: #3b4651; }
   #sy .key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; }
   #sy .fine { font-size: 12px; color: #5b6672; margin: 8px 0 0; }
+  #sy-now .fine { font-size: 13.5px; }
+  #sy-now span.small { font-size: 13px; }
+  #sy-now .aqwhen { font-size: 15px; }
+  #sy-now .aqmsg { font-size: 15px; }
   #sy .tabs { display: flex; gap: 4px; margin: 6px 0 8px; border-bottom: 1px solid #d5dbe1; }
   #sy .tabs button { border: 0; background: none; padding: 7px 14px 8px; font: 600 14px system-ui, -apple-system, "Segoe UI", sans-serif;
     color: #4b5763; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; }
@@ -506,8 +540,8 @@
   // Kevin 2026-12-30: PM2.5 on its 1-hour guideline (80), TRS on its 30-minute guideline (5; the hourly reading is shown)
   const DIAL = { PM25: [1, 80, "1-hour guideline"], O3: [1, 76, "1-hour objective"], NO2: [1, 159, "1-hour objective"],
     SO2: [1, 172, "1-hour objective"], H2S: [1, 10, "1-hour objective"], CO: [1, 13, "1-hour objective"],
-    TRS: [1, 5, "30-minute guideline"], NO: [1, null] };
-  const NO_OBJ_MAX = { TRS: 20, NO: 100 };
+    TRS: [1, 5, "30-minute guideline"], NO: [1, null], NOX: [1, null] };   // NOx added 2026-12-30 (Kevin)
+  const NO_OBJ_MAX = { TRS: 20, NO: 100, NOX: 200 };
   const AIRK = ["PM25", "O3", "NO2", "NO", "NOX", "SO2", "H2S", "TRS", "CO", "THC", "CH4", "NMHC"], METK = ["TEMP", "RH", "WS"];
   const risk = v => v <= 3 ? "Low risk" : v <= 6 ? "Moderate risk" : v <= 10 ? "High risk" : "Very high risk";
   const S16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
@@ -596,11 +630,22 @@
       if (j < 0) return "";
       const now = j >= 21 ? `<b>${fv(k, a[j])}</b>${u(k)}${j < 23 ? ` <span class="small">(hour ending ${clock(hourAt(L - 23 + j) - 7 * 36e5)})</span>` : ""}`
         : `<span class="nr">not reporting</span>`;
-      return `<tr><td>${LAB[k]}</td><td>${now}</td><td>${fv(k, st.mean)}</td><td>${fv(k, st.lo)} to ${fv(k, st.hi)}</td><td>${spark(a)}</td></tr>`;
+      if (!NOW_ROWS)
+        return `<tr><td>${LAB[k]}</td><td>${now}</td><td>${fv(k, st.mean)}</td><td>${fv(k, st.lo)} to ${fv(k, st.hi)}</td><td>${spark(a)}</td></tr>`;
+      // limit in words + dial on the same row
+      let lim = "", dl = "";
+      if (DIAL[k]) {
+        const [, obj, what] = DIAL[k], max = obj ? obj * 2 : NO_OBJ_MAX[k] || 100, val = j >= 21 ? a[j] : null;
+        lim = obj ? `<span class="small">Alberta ${what}</span> <br><b>${obj} ${UNIT[k]}</b>` : `<span class="small">No Alberta objective or guideline</span>`;
+        dl = dial(LAB[k], val, max, obj);
+      }
+      return `<tr class="dr"><td>${LAB[k]}</td><td>${now}</td><td>${fv(k, st.mean)}</td><td>${fv(k, st.lo)} to ${fv(k, st.hi)}</td>` +
+        `<td class="lim">${lim}</td><td>${spark(a)}</td><td class="dl">${dl}</td></tr>`;
     };
     const air = AIRK.map(row).filter(Boolean), met = METK.map(row).filter(Boolean);
     const wd = win("WD"), wj = lastI(wd);
-    if (wj >= 21) met.push(`<tr><td>Wind direction</td><td><b>from ${s16(wd[wj])}</b></td><td>&ndash;</td><td>&ndash;</td><td></td></tr>`);
+    if (wj >= 21) met.push(NOW_ROWS ? `<tr class="dr"><td>Wind direction</td><td><b>from ${s16(wd[wj])}</b></td><td></td><td></td><td></td><td></td><td></td></tr>`
+      : `<tr><td>Wind direction</td><td><b>from ${s16(wd[wj])}</b></td><td>&ndash;</td><td>&ndash;</td><td></td></tr>`);
 
     // ---- top: AQHI front and centre (same value, colour, wording and time as the map's popup) ----
     let aq = ms ? mapAqhi(ms) : { v: null, grey: false, note: "" };
@@ -659,6 +704,23 @@
       const lab = obj ? `${hrs === 24 ? "24-hour average" : "latest hour"} &middot; Alberta ${what}: ${obj} ${UNIT[k]}` : "latest hour &middot; no Alberta objective or guideline";
       return `<div class="gg" title="${LAB[k]}">${dial(LAB[k], val, max, obj)}${LAB[k]}<b>${val == null ? "&ndash;" : fv(k, val)} ${val == null ? "" : UNIT[k]}</b><span>${lab}</span></div>`;
     }).join("");
+    const dialNote = `Dials: the needle shows the latest hour against the Alberta objective or guideline that applies. ` +
+      `Green is up to half the limit, yellow up to the limit (the dark tick), red above the limit. ` +
+      `A blue dial means Alberta has no objective or guideline for it. TRS is shown against its 30-minute guideline. ` +
+      `These are live readings, not yet validated.`;
+    const trendNote = `Trend lines: <span style="color:#2c7fb8">&#9679;</span> lowest hour, <span style="color:#c1121f">&#9679;</span> highest hour, ` +
+      `<span style="color:#1d2733">&#9679;</span> latest. &ldquo;Not reporting&rdquo;: no reading in the last 3 hours. ` +
+      `Live readings from Alberta&rsquo;s feed, not yet validated. For the whole year, see the Calendar and Trends tabs.`;
+    if (NOW_ROWS) {
+      box.innerHTML = `<div class="aqtop">${top}</div><h3 class="nowh">Last 24 hours</h3>` +
+        `<div class="tw"><table class="nowt rows"><tr class="hd"><th>Measure</th><th>Now</th><th>24 h average</th><th>24 h low to high</th>` +
+        `<th>Alberta limit</th><th>Last 24 hours</th><th>Latest hour vs. limit</th></tr>` +
+        air.join("") + (met.length ? `<tr><th class="sect" colspan="7">Weather at this station</th></tr>` + met.join("") : "") + `</table></div>` +
+        (met.length ? "" : `<p class="fine">This station does not measure weather.</p>`) +
+        `<p class="fine">${trendNote}</p><p class="fine">${dialNote}</p>`;
+      if (hasDna) { try { window.renderDNAChartInto("sy-dna", ms.rows, aq.v); } catch (e) { console.warn("station_year DNA chart:", e); } }
+      return;
+    }
     box.innerHTML = `<div class="aqtop">${top}</div>` +
       `<h3 class="nowh">Last 24 hours</h3>` +
       `<div class="nowgrid"><div><div class="tw"><table class="nowt"><tr><th>Measure</th><th>Now</th><th>24 h average</th><th>24 h low to high</th><th>Last 24 hours</th></tr>` +
