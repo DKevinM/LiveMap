@@ -23,6 +23,9 @@
   const SHORT = CFG0.short || {};
   const nice = n => SHORT[n] || n;
   let ORDER = [], FEED = [], NET = CFG0.label || "";
+  // "Now" tab (2026-12-30, Kevin: "when clicking on a station we see the data similar to the squamish nation - but the
+  // calendar plot not needed"): latest readings, last 24 hours and dials, from live.json. Off unless the page sets now: true.
+  const NOW = !!CFG0.now;
 
   // ---------- styles ----------
   const css = `
@@ -63,6 +66,52 @@
   #sy .grid span.lv { outline: 1.5px dashed #1d2733; outline-offset: -2px; font-style: italic; }
   #sy .grid span.lv:hover, #sy .grid span.lv.sel { outline: 2px solid #1d2733; outline-offset: -1px; }
   #sy .day { min-height: 22px; margin: 10px 0 4px; padding: 7px 10px; border-radius: 8px; background: #f3f5f8; }
+  #sy .aqtop { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-start; margin: 0 0 6px; }
+  #sy .aqhero { display: flex; gap: 16px; align-items: flex-start; flex: 1 1 360px; }
+  #sy .aqbig { flex: none; width: 108px; height: 108px; border-radius: 18px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; font: 800 52px/1 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  #sy .aqbig small { font: 600 13px system-ui; letter-spacing: .06em; margin-top: 4px; }
+  #sy .aqrisk { font: 700 24px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #sy .aqhero { min-width: 0; }
+  #sy .aqtxt { min-width: 0; flex: 1 1 0; }
+  /* newest hour first, right to left; whole hours that don't fit wrap to a zero-height second row (hidden), the shown ones
+     stretch to fill the width exactly */
+  #sy .aqstrip { display: grid; direction: rtl; grid-template-columns: repeat(auto-fit, minmax(24px, 1fr)); grid-template-rows: auto;
+    grid-auto-rows: 0; column-gap: 2px; row-gap: 0; overflow: hidden; min-width: 0; width: 100%; margin: 6px 0 2px; }
+  #sy .aqh.now em { align-self: flex-end; }
+  #sy .aqstriph { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: #4b5763; }
+  #sy .aqh { direction: ltr; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+  #sy .aqh i { width: 100%; height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+    font: 700 12px system-ui; font-style: normal; }
+  #sy .aqh.now i { outline: 2px solid #1d2733; outline-offset: -1px; }
+  #sy .aqh em { font: 10px system-ui; font-style: normal; color: #5b6672; white-space: nowrap; height: 13px; margin-top: 1px; }
+  #sy .aqwhen { color: #4b5763; margin: 2px 0 8px; }
+  #sy .aqmsg { background: #f3f5f8; border-radius: 8px; padding: 8px 10px; line-height: 1.45; }
+  #sy .aqnote { margin-top: 6px; padding: 5px 8px; background: #eef6ff; border-left: 3px solid #0099cb; font-size: 12px; }
+  #sy .aqside { display: flex; flex-wrap: wrap; gap: 10px; flex: 0 1 auto; }
+  #sy .aqcard { border: 1px solid #e3e7ec; border-radius: 10px; padding: 8px; }
+  #sy .aqcard img { display: block; width: 230px; height: 214px; max-width: 100%; object-fit: cover; border-radius: 6px; }
+  @media (max-width: 640px) { #sy .aqcard img { width: 100%; height: auto; max-height: 260px; } }
+  #sy .aqcard .fine { margin: 2px 0 0; }
+  #sy h3.nowh { font-size: 15px; margin: 14px 0 6px; }
+  @media (max-width: 640px) { #sy .aqbig { width: 84px; height: 84px; font-size: 40px; } #sy .aqrisk { font-size: 20px; } }
+  #sy span.small { font-size: 12px; color: #5b6672; }
+  #sy .nowtop { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 0 0 10px; }
+  #sy .aqb { min-width: 46px; height: 46px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font: 700 22px system-ui; }
+  #sy .nowgrid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px 22px; align-items: start; }
+  @media (max-width: 860px) { #sy .nowgrid { grid-template-columns: 1fr; } }
+  #sy .tw { overflow-x: auto; }
+  #sy table.nowt { border-collapse: collapse; width: 100%; font-size: 13px; }
+  #sy table.nowt th, #sy table.nowt td { padding: 4px 8px; border-bottom: 1px solid #e3e7ec; text-align: left; white-space: nowrap; }
+  #sy table.nowt th { font-weight: 600; color: #4b5763; font-size: 12px; }
+  #sy table.nowt th.sect { padding-top: 10px; color: #1d2733; font-size: 13px; }
+  #sy table.nowt .nr { color: #8a6100; font-style: italic; }
+  #sy .gauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  #sy .gg { text-align: center; border: 1px solid #e3e7ec; border-radius: 10px; padding: 6px 4px; font-size: 12px; }
+  #sy .gg svg { width: 84px; height: 76px; display: block; margin: 0 auto; }
+  #sy .gg svg text { font-size: 9px; fill: #5b6672; }
+  #sy .gg b { display: block; font-size: 14px; }
+  #sy .gg span { color: #5b6672; display: block; }
   #sy .key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; font-size: 12px; color: #3b4651; }
   #sy .key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; }
   #sy .fine { font-size: 12px; color: #5b6672; margin: 8px 0 0; }
@@ -106,11 +155,16 @@
     <button class="close-x" type="button" aria-label="Close">&times;</button>
     <h2 id="sy-title"></h2>
     <div class="tabs" role="tablist" id="sy-tabs">
+      <button type="button" role="tab" data-tab="now" id="sy-tab-now" hidden>Now</button>
       <button type="button" role="tab" data-tab="cal">Calendar</button>
       <button type="button" role="tab" data-tab="trend">Trends</button>
       <button type="button" role="tab" data-tab="cmp">Compare stations</button>
     </div>
     <p class="sub" id="sy-sub"></p>
+    <div id="sy-p-now" hidden>
+      <div class="row"><label>Station <select id="sy-nst" aria-label="Station"></select></label></div>
+      <div id="sy-now"></div>
+    </div>
     <div id="sy-p-cal">
       <div class="row">
         <label>Station <select id="sy-st" aria-label="Station"></select></label>
@@ -258,7 +312,7 @@
     mount();
     if (window.map) window.map.closePopup();
     sheet.classList.add("open");
-    cur.tab = tab || "cal";
+    cur.tab = tab === "now" && !NOW ? "cal" : tab || "cal";
     $("sy-title").textContent = cur.tab === "cmp" ? "Stations compared" : nice(name) + ": " + YEAR;
     let doc;
     try { doc = await loadData(); await loadLive(); } catch (e) {
@@ -280,20 +334,26 @@
     const sel = $("sy-st");
     sel.innerHTML = ORDER.map(n => `<option value="${esc(n)}"${n === cur.st ? " selected" : ""}>${esc(nice(n))}${doc.stations[n].gov ? "" : " (closed)"}</option>`).join("");
     sel.onchange = () => syOpen(sel.value, "cal");
+    if (NOW) {
+      $("sy-tab-now").hidden = false;
+      const ns = $("sy-nst");
+      ns.innerHTML = sel.innerHTML; ns.value = cur.st;
+      ns.onchange = () => syOpen(ns.value, "now");
+    }
     showTab(cur.tab);
   };
   window.syCompare = () => syOpen(null, "cmp");
 
   function showTab(t) {
     cur.tab = t;
-    ["cal", "trend", "cmp"].forEach(x => { $("sy-p-" + x).hidden = x !== t; });
+    ["now", "cal", "trend", "cmp"].forEach(x => { $("sy-p-" + x).hidden = x !== t; });
     document.querySelectorAll("#sy-tabs button").forEach(b => {
       b.setAttribute("aria-selected", b.dataset.tab === t);
       b.onclick = () => showTab(b.dataset.tab);
     });
     $("sy-title").textContent = t === "cmp" ? `${NET ? NET + " s" : "S"}tations compared: ${YEAR}`
-      : nice(cur.st) + (t === "cal" ? `: ${YEAR} day by day` : `: ${YEAR} trends`);
-    if (t === "cal") draw(calDoc); else if (t === "trend") drawTrend(); else drawCmp();
+      : nice(cur.st) + (t === "now" ? ": right now" : t === "cal" ? `: ${YEAR} day by day` : `: ${YEAR} trends`);
+    if (t === "now") drawNow(); else if (t === "cal") draw(calDoc); else if (t === "trend") drawTrend(); else drawCmp();
   }
 
   const optsFor = (s, ls) => OPTS.filter(o => (s.p[o[0]] || []).some(v => v && v[2] >= 18 && v[o[3]] != null) ||
@@ -439,6 +499,179 @@
     return `<b>${WDAY[dt.getUTCDay()]} ${MON[dt.getUTCMonth()]} ${dt.getUTCDate()}</b>` + (isL ? ` <small>(live, not yet validated)</small>` : "") +
       (n < 18 ? ` · not enough ${o[1]} readings (${n} of 24 hours${isL ? " so far" : ""})` : "") +
       (parts.length ? `<br>${parts.join(" · ")}` : "");
+  }
+
+  // ---------- "Now": latest hour, last 24 hours, dials (live feed, not validated) ----------
+  // dial objective per pollutant: [hours averaged, value, label]; PM2.5 on its 24-hour objective, gases on 1 hour
+  // Kevin 2026-12-30: PM2.5 on its 1-hour guideline (80), TRS on its 30-minute guideline (5; the hourly reading is shown)
+  const DIAL = { PM25: [1, 80, "1-hour guideline"], O3: [1, 76, "1-hour objective"], NO2: [1, 159, "1-hour objective"],
+    SO2: [1, 172, "1-hour objective"], H2S: [1, 10, "1-hour objective"], CO: [1, 13, "1-hour objective"],
+    TRS: [1, 5, "30-minute guideline"], NO: [1, null] };
+  const NO_OBJ_MAX = { TRS: 20, NO: 100 };
+  const AIRK = ["PM25", "O3", "NO2", "NO", "NOX", "SO2", "H2S", "TRS", "CO", "THC", "CH4", "NMHC"], METK = ["TEMP", "RH", "WS"];
+  const risk = v => v <= 3 ? "Low risk" : v <= 6 ? "Moderate risk" : v <= 10 ? "High risk" : "Very high risk";
+  const S16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  const s16 = d => S16[Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
+  // live hours are hour ENDING in fixed MST (UTC-7); people read the Alberta clock (UTC-6 since Nov 2026)
+  const clock = mstMs => new Date(mstMs + 7 * 36e5).toLocaleString("en-CA", { timeZone: tz(), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  function spark(a) {
+    const pts = a.map((v, i) => [i, v]).filter(p => p[1] != null);
+    if (pts.length < 2) return "";
+    const w = 110, h = 26, lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), r = hi - lo || 1;
+    const X = i => 3 + i * (w - 6) / (a.length - 1), Y = v => h - 4 - (v - lo) * (h - 8) / r;
+    const d = pts.map((p, j) => (j ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+    const dot = (p, c) => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.3" fill="${c}"/>`;
+    const pl = pts.find(p => p[1] === lo), ph = [...pts].reverse().find(p => p[1] === hi), last = pts[pts.length - 1];
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="last 24 hours"><path d="${d}" fill="none" stroke="#5b6672" stroke-width="1.4"/>` +
+      `${dot(pl, "#2c7fb8")}${dot(ph, "#c1121f")}${dot(last, "#1d2733")}</svg>`;
+  }
+  function dial(name, val, max, obj) {
+    const S = 88, c = S / 2, r = S / 2 - 7;
+    const pt = (f, rr) => { const a = (-135 + 270 * Math.min(1, Math.max(0, f))) * Math.PI / 180; return [(c + rr * Math.sin(a)).toFixed(1), (c - rr * Math.cos(a)).toFixed(1)]; };
+    const arc = (a, b, col) => { const [x0, y0] = pt(a, r), [x1, y1] = pt(b, r); return `<path d="M${x0},${y0} A${r},${r} 0 ${(b - a) * 270 > 180 ? 1 : 0} 1 ${x1},${y1}" stroke="${col}" stroke-width="8" fill="none"/>`; };
+    let bands = arc(0, 1, "#1976d2");
+    if (obj) { const g = obj / max, [a0, b0] = pt(g, r - 6), [a1, b1] = pt(g, r + 6);
+      bands = arc(0, .5 * g, "#00c853") + arc(.5 * g, g, "#ffd600") + arc(g, 1, "#d50000") + `<line x1="${a0}" y1="${b0}" x2="${a1}" y2="${b1}" stroke="#1d2733" stroke-width="2.5"/>`; }
+    const [nx, ny] = pt((val ?? 0) / max, r - 10);
+    const needle = val == null ? "" : `<line x1="${c}" y1="${c}" x2="${nx}" y2="${ny}" stroke="#1d2733" stroke-width="3" stroke-linecap="round"/><circle cx="${c}" cy="${c}" r="4" fill="#1d2733"/>`;
+    const [lx, ly] = pt(0, r + 1), [hx, hy] = pt(1, r + 1);
+    return `<svg viewBox="0 0 ${S} ${S - 8}" role="img" aria-label="${esc(name)}: ${val ?? "no reading"} on a scale of 0 to ${max}">${bands}${needle}` +
+      `<text x="${lx}" y="${+ly + 9}" text-anchor="middle">0</text><text x="${hx}" y="${+hy + 9}" text-anchor="middle">${max}</text></svg>`;
+  }
+  // feed names -> sheet keys (same list as build_station_live.py PMAP)
+  const PMAP = { "Fine Particulate Matter": "PM25", "Nitrogen Dioxide": "NO2", "Sulphur Dioxide": "SO2", "Ozone": "O3",
+    "Outdoor Temperature": "TEMP", "Wind Speed": "WS", "Wind Direction": "WD", "Hydrogen Sulphide": "H2S",
+    "Total Reduced Sulphur": "TRS", "Relative Humidity": "RH", "Carbon Monoxide": "CO", "Total Hydrocarbons": "THC",
+    "Methane": "CH4", "Non-methane Hydrocarbons": "NMHC", "Nitric Oxide": "NO", "Total Oxides of Nitrogen": "NOX", "AQHI": "AQHI" };
+  const CLAMP = new Set(["PM25", "O3", "NO2", "NO", "NOX", "SO2", "H2S", "TRS", "CO", "THC", "CH4", "NMHC"]);
+  // the map's own station data (js/data.js, refreshed every 10 min): the same rows, AQHI and time as its popup
+  const mapSt = n => (window.AppData && window.AppData.stations || []).find(x => (x.stationName || x.StationName) === n) || null;
+  function mapAqhi(st) {   // same rules as render.js: our own MDS-based AQHI when the government's is late, grey when stale
+    const rows = st.rows || [], r = rows.find(x => x.ParameterName === "AQHI"), ov = st.aqhi_override;
+    let v = r && r.Value !== null && r.Value !== "" && isFinite(r.Value) ? Number(r.Value) : NaN, grey = false, note = "";
+    const t = x => new Date(x).toLocaleString("en-CA", { timeZone: tz(), weekday: "short", hour: "numeric", minute: "2-digit" });
+    if (ov && Number.isFinite(ov.aqhi)) {
+      v = ov.aqhi;
+      note = `AQHI from our own station data at ${t(ov.time)}. The government feed is delayed${r ? ` (last update ${t(r.ReadingDate)})` : ""}.`;
+    } else if (st.aqhi_stale && Number.isFinite(v) && v >= 1) {
+      grey = true; note = `Shown in grey: the government AQHI last updated ${t(r.ReadingDate)}, over 3 hours ago.`;
+    }
+    return { v: Number.isFinite(v) && v >= 1 ? v : null, grey, note };
+  }
+  async function drawNow() {
+    const box = $("sy-now");
+    await loadLive();
+    const name = cur.st, ls = liveSt(name), ms = mapSt(name);
+    $("sy-sub").innerHTML = "";
+    if ((!ls || !liveDoc.last) && !ms) {
+      box.innerHTML = `<p>${esc(nice(name))} is not on Alberta&rsquo;s live feed now, so there are no current readings. ` +
+        `Its ${YEAR} record is in the Calendar and Trends tabs.</p>`;
+      return;
+    }
+    // hourly axis in fixed MST, hour ending (live.json's clock); the map's newest hour is laid on top so the two agree
+    const h0 = liveDoc && liveDoc.h0 ? Date.parse(liveDoc.h0 + ":00Z") : null;
+    let L = h0 != null && liveDoc.last ? Math.round((Date.parse(liveDoc.last + ":00Z") - h0) / 36e5) : null;
+    const H = {};
+    if (ls) Object.keys(ls.h).forEach(k => { H[k] = ls.h[k].slice(); });
+    let latestMs = null;
+    (ms && ms.rows || []).forEach(r => {
+      const k = PMAP[r.ParameterName], t = new Date(r.ReadingDate).getTime();
+      if (!k || r.Value === null || r.Value === "" || !isFinite(r.Value) || !isFinite(t) || Number(r.Value) === -10) return;
+      if (latestMs == null || t > latestMs) latestMs = t;
+      if (h0 == null) return;
+      const i = Math.round((t - 7 * 36e5 - h0) / 36e5);
+      if (i < 0) return;
+      let v = Number(r.Value); if (CLAMP.has(k)) v = Math.max(0, v); if (k === "RH") v = Math.min(100, v);
+      (H[k] = H[k] || [])[i] = v;
+      if (L == null || i > L) L = i;
+    });
+    if (L == null) L = 0;
+    const win = k => { const a = H[k] || []; return Array.from({ length: 24 }, (_, j) => { const v = a[L - 23 + j]; return v == null ? null : v; }); };
+    const lastI = a => { for (let j = a.length - 1; j >= 0; j--) if (a[j] != null) return j; return -1; };
+    const stats = a => { const v = a.filter(x => x != null); return v.length ? { n: v.length, mean: v.reduce((p, q) => p + q, 0) / v.length, lo: Math.min(...v), hi: Math.max(...v) } : null; };
+    const u = k => UNIT[k] ? ` <span class="small">${UNIT[k]}</span>` : "";
+    const hourAt = i => h0 + i * 36e5 + 7 * 36e5;   // real UTC ms of an hour ending
+    const row = k => {
+      const a = win(k), j = lastI(a), st = stats(a);
+      if (j < 0) return "";
+      const now = j >= 21 ? `<b>${fv(k, a[j])}</b>${u(k)}${j < 23 ? ` <span class="small">(hour ending ${clock(hourAt(L - 23 + j) - 7 * 36e5)})</span>` : ""}`
+        : `<span class="nr">not reporting</span>`;
+      return `<tr><td>${LAB[k]}</td><td>${now}</td><td>${fv(k, st.mean)}</td><td>${fv(k, st.lo)} to ${fv(k, st.hi)}</td><td>${spark(a)}</td></tr>`;
+    };
+    const air = AIRK.map(row).filter(Boolean), met = METK.map(row).filter(Boolean);
+    const wd = win("WD"), wj = lastI(wd);
+    if (wj >= 21) met.push(`<tr><td>Wind direction</td><td><b>from ${s16(wd[wj])}</b></td><td>&ndash;</td><td>&ndash;</td><td></td></tr>`);
+
+    // ---- top: AQHI front and centre (same value, colour, wording and time as the map's popup) ----
+    let aq = ms ? mapAqhi(ms) : { v: null, grey: false, note: "" };
+    if (aq.v == null && ls && ls.af) { const off = liveDoc.n - ls.af.length; for (let j = L; j >= L - 2 && aq.v == null; j--) { const v = ls.af[j - off]; if (v != null) aq.v = v; } }
+    const aqTxt = aq.v == null ? "&ndash;" : aq.v > 10 ? "10+" : Math.round(aq.v);
+    const aqCol = aq.v == null ? "#9e9e9e" : aq.grey ? "#bdbdbd" : window.getAQHIColor ? window.getAQHIColor(aq.v > 10 ? "10+" : Math.round(aq.v)) : "#888";
+    const ink = aq.v == null || aq.grey ? "#1d2733" : aqhiInk(Math.min(11, Math.round(aq.v)));
+    const hm = aq.v != null && window.getAQHIHealthMessage ? window.getAQHIHealthMessage(aq.v > 10 ? "10+" : aq.v) : null;
+    const when = latestMs != null && window.formatHourRange ? window.formatHourRange(new Date(latestMs))
+      : h0 != null ? `hour ending ${clock(hourAt(L) - 7 * 36e5)}` : "";
+    // the map's photo list says "Wagner" for Wagner2
+    const photo = window.stationImages && (window.stationImages[name] || window.stationImages[name.replace(/\d+$/, "")]);
+    const hasDna = !!(window.renderDNAChartInto && ms && ["Nitrogen Dioxide", "Ozone", "Fine Particulate Matter"]
+      .every(p => (ms.rows || []).some(r => r.ParameterName === p && r.Value !== null && r.Value !== "" && isFinite(r.Value))));
+    const fx = window.inSmokeSeason && window.inSmokeSeason() ? window.stationSmokeForecast && window.stationSmokeForecast[name] : null;
+    // hour-by-hour AQHI strip: Alberta's own AQHI (af, last 48 h of live.json), the map's value for the newest hour;
+    // the row is right-aligned and clipped, so it shows as many recent hours as fit the width
+    const afOff = ls && ls.af ? liveDoc.n - ls.af.length : 0;
+    const aqAt = i => i === L && aq.v != null ? aq.v
+      : ls && ls.af && ls.af[i - afOff] != null ? ls.af[i - afOff] : (H.AQHI || [])[i] != null ? H.AQHI[i] : null;
+    const hrFmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz(), hour: "numeric", hour12: true });
+    const hrLab = ms => { const p = hrFmt.formatToParts(new Date(ms));
+      const hh = (p.find(x => x.type === "hour") || {}).value, ap = ((p.find(x => x.type === "dayPeriod") || {}).value || "").replace(/\./g, "");
+      return hh + (ap ? " " + ap : ""); };
+    let strip = "";
+    if (h0 != null) {
+      const cells = []; let any = false;
+      for (let i = L - 23; i <= L; i++) {
+        const v = aqAt(i), t = hourAt(i), lab = hrLab(t), hh = +(hrFmt.formatToParts(new Date(t)).find(x => x.type === "hour") || {}).value;
+        if (v != null) any = true;
+        const tip = `Hour ending ${clock(t - 7 * 36e5)}: ${v == null ? "no AQHI" : "AQHI " + (v > 10 ? "10+" : Math.round(v))}`;
+        cells.push(`<span class="aqh${i === L ? " now" : ""}" title="${tip}"><i style="${v == null ? "background:#eef1f4;color:#9aa4ae" : cellStyle(OPTS[0], v)}">${v == null ? "&ndash;" : v > 10 ? "10+" : Math.round(v)}</i>` +
+          `<em>${(hh % 3 === 0 && i <= L - 2) || i === L ? lab : ""}</em></span>`);
+      }
+      if (any) strip = `<div class="aqstrip" aria-label="AQHI hour by hour, newest on the right">${cells.reverse().join("")}</div>`;
+    }
+    const top =
+      `<div class="aqhero"><div class="aqbig" style="background:${aqCol};color:${ink}">${aqTxt}<small>AQHI</small></div>` +
+      `<div class="aqtxt"><div class="aqrisk">${hm ? hm.risk : aq.v == null ? "No AQHI right now" : ""}</div>` +
+      `<div class="aqwhen">${esc(when)} &middot; hourly average</div>` +
+      (hm ? `<div class="aqmsg"><b>General population:</b> ${hm.general}<br><b>At-risk population:</b> ${hm.atRisk}</div>` : "") +
+      (aq.note ? `<div class="aqnote">${esc(aq.note)}</div>` : "") +
+      (strip ? `<div class="aqstriph">AQHI hour by hour</div>` + strip : "") + `</div></div>` +
+      ((hasDna || photo || fx) ? `<div class="aqside">` +
+        (hasDna ? `<div class="aqcard"><div id="sy-dna"></div><p class="fine">Each pollutant&rsquo;s share of the AQHI this hour.</p></div>` : "") +
+        (photo ? `<div class="aqcard"><img src="${esc(photo)}" alt="${esc(nice(name))} station"></div>` : "") +
+        (fx ? `<div class="aqcard"><b>Smoke forecast (PM2.5, &micro;g/m&sup3;)</b><table class="nowt"><tr>${["now", "6h", "12h", "24h"].map(x => `<th>${x === "now" ? "Now" : "+" + x}</th>`).join("")}</tr>` +
+          `<tr>${["now", "6h", "12h", "24h"].map(x => `<td>${fx[x] != null ? fx[x] : "&mdash;"}</td>`).join("")}</tr></table></div>` : "") +
+        `</div>` : "");
+
+    const gauges = Object.keys(DIAL).filter(k => (H[k] || []).some(v => v != null)).map(k => {
+      const [hrs, obj, what] = DIAL[k], a = win(k), max = obj ? obj * 2 : NO_OBJ_MAX[k] || 100;
+      let val = null;
+      if (hrs === 24) { const st = stats(a); val = st && st.n >= 18 ? rnd(k, st.mean) : null; }
+      else { const j = lastI(a); val = j >= 21 ? a[j] : null; }
+      const lab = obj ? `${hrs === 24 ? "24-hour average" : "latest hour"} &middot; Alberta ${what}: ${obj} ${UNIT[k]}` : "latest hour &middot; no Alberta objective or guideline";
+      return `<div class="gg" title="${LAB[k]}">${dial(LAB[k], val, max, obj)}${LAB[k]}<b>${val == null ? "&ndash;" : fv(k, val)} ${val == null ? "" : UNIT[k]}</b><span>${lab}</span></div>`;
+    }).join("");
+    box.innerHTML = `<div class="aqtop">${top}</div>` +
+      `<h3 class="nowh">Last 24 hours</h3>` +
+      `<div class="nowgrid"><div><div class="tw"><table class="nowt"><tr><th>Measure</th><th>Now</th><th>24 h average</th><th>24 h low to high</th><th>Last 24 hours</th></tr>` +
+      air.join("") + (met.length ? `<tr><th class="sect" colspan="5">Weather at this station</th></tr>` + met.join("") : "") + `</table></div>` +
+      (met.length ? "" : `<p class="fine">This station does not measure weather.</p>`) +
+      `<p class="fine">Trend lines: <span style="color:#2c7fb8">&#9679;</span> lowest hour, <span style="color:#c1121f">&#9679;</span> highest hour, ` +
+      `<span style="color:#1d2733">&#9679;</span> latest. &ldquo;Not reporting&rdquo;: no reading in the last 3 hours. ` +
+      `Live readings from Alberta&rsquo;s feed, not yet validated. For the whole year, see the Calendar and Trends tabs.</p></div>` +
+      `<div>${gauges ? `<div class="gauges">${gauges}</div><p class="fine">Dials: the needle shows the latest hour against the Alberta objective or guideline that applies. ` +
+        `Green is up to half the limit, yellow up to the limit (the dark tick), red above the limit. ` +
+        `A blue dial means Alberta has no objective or guideline for it. TRS is shown against its 30-minute guideline. ` +
+        `These are live readings, not yet validated.</p>` : ""}</div></div>`;
+    if (hasDna) { try { window.renderDNAChartInto("sy-dna", ms.rows, aq.v); } catch (e) { console.warn("station_year DNA chart:", e); } }
   }
 
   // ---------- trends + station comparison (Plotly; series loaded per station on demand) ----------
@@ -798,17 +1031,24 @@
   // update(), which would wipe a DOM-only button. A marker keeps the new content, so it is added once.
   function popupBtn(e) {
     const pop = e.popup, c = pop && pop.getContent && pop.getContent();
-    if (typeof c !== "string" || c.includes("sy-pop")) return;
+    if (typeof c !== "string") return;
     const m = c.match(/<strong>([^<]+)<\/strong>/);
     if (!m) return;
     const name = m[1].trim();
+    // "Now" pages (Kevin 2026-12-30: "this is what should pop up when you click it"): a station of this network opens
+    // its details straight away; any other station keeps the normal popup
+    if (NOW) {
+      loadData().then(doc => { if (doc.stations[name]) syOpen(name, "now"); }).catch(() => {});
+      return;
+    }
+    if (c.includes("sy-pop")) return;
     loadData().then(doc => {
       if (!doc.stations[name]) return;
       const now = pop.getContent();
       if (typeof now !== "string" || now.includes("sy-pop")) return;
       const btn = `<div class="sy-pop"><button class="sy-btn" type="button" data-name="${esc(name)}" ` +
-        `onclick="event.stopPropagation(); syOpen(this.dataset.name)">${YEAR} record: calendar &amp; trends</button>` +
-        `<small>Every day this year, validated data plus live days.</small></div>`;
+        `onclick="event.stopPropagation(); syOpen(this.dataset.name${NOW ? ", 'now'" : ""})">${NOW ? "Station details: now, calendar &amp; trends" : YEAR + " record: calendar &amp; trends"}</button>` +
+        `<small>${NOW ? "Last 24 hours, plus every day this year." : "Every day this year, validated data plus live days."}</small></div>`;
       const i = now.indexOf("<hr>");
       pop.setContent(i >= 0 ? now.slice(0, i + 4) + btn + now.slice(i + 4) : now + btn);
     }).catch(err => console.warn("station_year popup:", err));
@@ -831,7 +1071,7 @@
       card.innerHTML = `<b>${YEAR} so far</b>: every day this year from the validated record, then live readings (not yet validated). ` +
         `Calendars, trends (30 min, 1 hour, 24 hour) and a comparison with the other stations.<br>` +
         `<button class="sy-btn" type="button">Open ${YEAR} record</button>`;
-      card.querySelector("button").onclick = () => syOpen(name);
+      card.querySelector("button").onclick = () => syOpen(name, NOW ? "now" : "cal");
       const bar = panel.querySelector(".sp-bar");
       if (bar) bar.after(card);
     }).catch(() => {});
