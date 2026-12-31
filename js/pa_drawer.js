@@ -203,7 +203,7 @@
     const pct = my > 0 ? Math.round(100 * (mx - my) / my) : null;
     const how = pct == null ? "" : Math.abs(pct) < 10 ? "about the same as" : pct > 0 ? `${pct}% higher than` : `${-pct}% lower than`;
     const unit = hrs ? "days" : "hours";
-    const live = S.liveFrom ? ` The station is validated to ${day(S.liveFrom - 1)}, then live (not yet validated).` : CFG.stationNote ? ` ${esc(CFG.stationNote)}` : "";
+    const live = S.liveFrom ? ` The station is validated to ${day(S.liveFrom - 1)}, then live (not yet validated).` : (S.note || CFG.stationNote) ? ` ${esc(S.note || CFG.stationNote)}` : "";   // S.note: per-station source (SK files)
     return `Over <b>${pairs.length.toLocaleString()}</b> ${unit} when both were reading, the sensor read <b>${how}</b> ${esc(nice(cur.cmp.name))}.
       <table><tr><th></th><th>Sensor</th><th>Station</th></tr>
       <tr><td>Average</td><td>${f1(mx)}</td><td>${f1(my)}</td></tr>
