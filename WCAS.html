@@ -466,7 +466,11 @@ window.renderDNAChartInto = function (containerId, rows, aqhiVal) {
 <script src="js/story_panel.js?v=20261231a" defer></script>
 <!-- 2026 record sheet, opened from the station panel tabs (members: no popup or header button) - see js/station_year.js -->
 <script>window.STATION_YEAR = { base: "https://status.krmenvironmental.com/livemap/data/station_year/wcas/", panelTabs: true };</script>
-<script src="js/station_year.js?v=20261231a" defer></script>
+<script src="js/station_year.js?v=20261231b" defer></script>
+<!-- PurpleAir drawer for sensors inside the WCAS zone, like PAZA's (2026-12-31) - see js/pa_drawer.js -->
+<script>window.PA_DRAWER = { base: "https://status.krmenvironmental.com/livemap/data/station_year/wcas/pa/", record: "WCAS station",
+  series: name => window.syStationSeries(name) };</script>
+<script src="js/pa_drawer.js?v=20261231a" defer></script>
 <!-- Animated winds + forecast bar (members' maps only) - see js/wind_anim.js -->
 <script src="js/wind_anim.js?v=20261231a" defer></script>
 <!-- Low-ceiling (mixing height) layer, off by default (members' maps only) - see js/ceiling.js -->

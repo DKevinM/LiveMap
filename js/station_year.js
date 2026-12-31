@@ -1141,6 +1141,12 @@
       if (bar) bar.after(card);
     }).catch(() => {});
   }
+  // one station's 2026 hourly series (validated, then live; PM2.5 at .h.PM25, .liveFrom), for js/pa_drawer.js's
+  // "Compare with the closest station" (2026-12-31)
+  window.syStationSeries = name => loadData().then(doc => {
+    if (!doc.stations[name]) throw new Error("no 2026 record for " + name);
+    return loadSer(name).then(sd => ({ sd }));
+  });
   // does this station have a 2026 record? (the panel hides its record tabs when not)
   window.syHas = name => loadData().then(doc => !!doc.stations[name]).catch(() => false);
   (function watchPanel(tries) {

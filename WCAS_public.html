@@ -432,6 +432,10 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeHowTo()
 </script>
 <!-- 2026 record: calendars, trends, station comparison (shared js/station_year.js, 2026-12-30) -->
 <script>window.STATION_YEAR = { base: "https://status.krmenvironmental.com/livemap/data/station_year/wcas/", now: true };</script>
-<script src="js/station_year.js?v=20261231a" defer></script>
+<script src="js/station_year.js?v=20261231b" defer></script>
+<!-- PurpleAir drawer for sensors inside the WCAS zone, like PAZA's (2026-12-31) - see js/pa_drawer.js -->
+<script>window.PA_DRAWER = { base: "https://status.krmenvironmental.com/livemap/data/station_year/wcas/pa/", record: "WCAS station",
+  series: name => window.syStationSeries(name) };</script>
+<script src="js/pa_drawer.js?v=20261231a" defer></script>
 </body>
 </html>
