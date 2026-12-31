@@ -17,6 +17,10 @@
       ],
 
       enableHistory: true,
+      // station popups (outside-zone stations; inside ones open the side panel): no "View historical data" or
+      // "View gauges" links (Kevin 2026-12-31). PurpleAir popups keep their history link (enableHistory).
+      enableStationHistory: false,
+      showGaugesLink: false,
 
       // AQHI "DNA" driver chart - decomposes the actual AQHI formula
       // into each pollutant's real share (not a historical-max
@@ -241,7 +245,7 @@
 <script src="js/click_utils.js" defer></script>
 
 <!-- RENDER -->
-<script src="js/render.js?v=20261125h" defer></script>
+<script src="js/render.js?v=20261230g" defer></script>
 
 <!-- MAP -->
 <script src="js/nav_fixes.js" defer></script>
