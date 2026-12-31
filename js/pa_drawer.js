@@ -153,8 +153,8 @@
         <div class="mo">${MON.map(m => `<span>${m[0]}</span>`).join("")}</div></div>`;
     if (st) {
       html += `<div class="c w"><button id="pa-cmp" type="button" class="${cur.cmp ? "on" : ""}">${cur.cmp ? "Hide the station" : "Compare with the closest station"}
-          <small>${esc(nice(st.name))} · ${st.km} km · PM2.5</small></button>
-        ${near.length > 1 ? `<select id="pa-cmpsel" aria-label="Station to compare">${near.map(n => `<option value="${esc(n.name)}"${n.name === st.name ? " selected" : ""}>${esc(nice(n.name))} (${n.km} km)</option>`).join("")}</select>` : ""}
+          <small>${esc(nice(st.name))}${st.closed ? " (closed)" : ""} · ${st.km} km · PM2.5</small></button>
+        ${near.length > 1 ? `<select id="pa-cmpsel" aria-label="Station to compare">${near.map(n => `<option value="${esc(n.name)}"${n.name === st.name ? " selected" : ""}>${esc(nice(n.name))} (${n.km} km${n.closed ? ", closed" : ""})</option>`).join("")}</select>` : ""}
         <div id="pa-cmpres" class="t">${sa ? cmpText(a, sa, S) : ""}</div></div>`;
     }
     html += `<div class="c w t" style="color:#9aa4b2">Times are the end of the hour, Alberta standard time (MST), the clock of the ${esc(CFG.record || "station")} record. A day needs 18 or more hours of readings.
