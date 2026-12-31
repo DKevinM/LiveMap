@@ -11,7 +11,8 @@
       title: "WCAS Air Monitoring",
       ceilingOn: true,          // "Air ceiling" layer on at load (js/ceiling.js), Kevin 2026-12-26
 
-      enableHistory: true,
+      enableHistory: false,     // no "View historical PM2.5" in PurpleAir popups (outside-zone sensors; inside ones open the drawer), Kevin 2026-12-31
+      panelLinks: false,        // station panel: no All gauges / Past data tabs (Kevin 2026-12-31)
       // station popups (outside-zone stations; inside ones open the side panel): no "View historical data" or
       // "View gauges" links (Kevin 2026-12-31). PurpleAir popups keep their history link (enableHistory).
       enableStationHistory: false,
