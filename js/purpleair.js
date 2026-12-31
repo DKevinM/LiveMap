@@ -37,15 +37,15 @@ window.renderPurpleAir = async function () {
     const eAQHI = window.paSensorAQHI(rec);
     if (eAQHI == null) return;
     let aqhiNote = !hasRG
-      ? "PM₂.₅ only"
+      ? "PM2.5 only"
       : rec.aqhi_method === "regional_gas"
         ? (rec.aqhi_override === "applied"
-            ? "Set by local PM₂.₅ (smoke rule)"
-            : `PM₂.₅ + regional O₃ ${rec.o3_ppb} / NO₂ ${rec.no2_ppb} ppb`)
-        : "PM₂.₅ + seasonal adjustment";
+            ? "Set by local PM2.5 (smoke rule)"
+            : `PM2.5 + regional O₃ ${rec.o3_ppb} / NO₂ ${rec.no2_ppb} ppb`)
+        : "PM2.5 + seasonal adjustment";
     // High local PM2.5 that nearby sensors / the sensor's own history didn't back up
     if (rec.aqhi_override === "questioned") {
-      aqhiNote += "<br>⚠ High PM₂.₅ reading not confirmed - not used";
+      aqhiNote += "<br>⚠ High PM2.5 reading not confirmed - not used";
     }
 
     const sensorIndex = rec.sensor_index;
@@ -71,7 +71,7 @@ window.renderPurpleAir = async function () {
       ${sensorIndex != null ? `Sensor index: ${sensorIndex}<br>` : ""}
       eAQHI: ${eAQHI > 10 ? "10+" : eAQHI}<br>
       <small>${aqhiNote}</small><br>
-      PM₂.₅ (corr): ${pm.toFixed(1)} µg/m³
+      PM2.5 (corr): ${pm.toFixed(1)} µg/m³
       <hr>
         ${historyLink}
     `);
