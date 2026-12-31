@@ -74,6 +74,20 @@
         "Strathcona_BLEND"
       ]
     };
+    // Inside / outside the ACA zone (Kevin 2026-12-31: "yes do the same inside/outside rule on the members' maps"):
+    // a station inside the ACA boundary (airshed/ACA.geojson) opens the side panel; one outside keeps the plain
+    // popup. Until the boundary has loaded, the ACA stations with a 2026 record stand in (same set, checked 2026-12-31).
+    (function () {
+      const ZONE_STATIONS = ["Ardrossan", "Edmonton East", "Edmonton Lendrum", "Edmonton McCauley", "Edmonton-Beverly", "Edmonton-Gold Bar", "Enoch", "Leduc Sensor", "O’Morrow Station 1", "Poacher’s Landing Station 2", "Sherwood Park", "St. Albert", "Woodcroft"];
+      let zone = null;
+      fetch("airshed/ACA.geojson").then(r => r.json()).then(g => { zone = g; }).catch(() => {});
+      window.APP_CONFIG.storyFilter = function (name) {
+        const st = (window.AppData?.stations || []).find(s => s.stationName === name);
+        if (!zone || !st || !window.turf) return ZONE_STATIONS.includes(name);
+        const pt = turf.point([Number(st.lon), Number(st.lat)]);
+        return zone.features.some(f => turf.booleanPointInPolygon(pt, f));
+      };
+    })();
   </script>
 
   <link rel="stylesheet" href="css/style.css?v=20261125h">

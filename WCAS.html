@@ -72,6 +72,20 @@
       // it is, not just the number. See below for the implementation.
       showDNAChart: true
     };
+    // Inside / outside the WCAS zone (Kevin 2026-12-31: "yes do the same inside/outside rule on the members' maps"):
+    // a station inside the WCAS boundary (airshed/WCAS.geojson) opens the side panel; one outside keeps the plain
+    // popup. Until the boundary has loaded, the WCAS stations with a 2026 record stand in (same set, checked 2026-12-31).
+    (function () {
+      const ZONE_STATIONS = ["Breton", "Carrot Creek", "Drayton Valley", "Edson", "Genesee", "Hinton-Drinnan", "Hinton-Hillcrest", "Jasper", "Meadows", "Steeper", "Wabamun", "Wagner2"];
+      let zone = null;
+      fetch("airshed/WCAS.geojson").then(r => r.json()).then(g => { zone = g; }).catch(() => {});
+      window.APP_CONFIG.storyFilter = function (name) {
+        const st = (window.AppData?.stations || []).find(s => s.stationName === name);
+        if (!zone || !st || !window.turf) return ZONE_STATIONS.includes(name);
+        const pt = turf.point([Number(st.lon), Number(st.lat)]);
+        return zone.features.some(f => turf.booleanPointInPolygon(pt, f));
+      };
+    })();
   </script>
 
   <link rel="stylesheet" href="css/style.css?v=20261125h">
