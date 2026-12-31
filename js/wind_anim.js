@@ -39,6 +39,7 @@
   const SHADES_SAT = SHADES.map(c => `rgb(${c.slice(4, -1).split(",").map(x => Math.round(+x + (255 - +x) * 0.45)).join(",")})`);
   const shadeOf = sp => Math.min(NCOL - 1, Math.round(sp / VMAX * (NCOL - 1)));
   const PX_PER_MS = 0.35, MAX_AGE = 130, TRAIL = 24, STRIDE = 2, NALPHA = 3;
+  const STEP = 2;   // particle steps per drawn frame (drawn ~30 times a second, see _loop)
 
   const fmtLocal = t => new Date(t).toLocaleString("en-CA", {
     timeZone: TZ, weekday: "short", hour: "numeric", minute: "2-digit"
@@ -282,18 +283,25 @@
       this._raf = requestAnimationFrame(() => this._loop());
       const field = this._field;
       if (!field) return;
+      // ~30 frames a second instead of 60, each frame moving STEP steps, so the lines look the same at half the work;
+      // and hold the last frame while a station panel or a record sheet covers the map (Kevin 2026-12-31: "everything
+      // is running super slow": this loop kept the browser ~50% busy)
+      const now = performance.now();
+      if (now - (this._tDraw || 0) < 28) return;
+      if (document.body.classList.contains("sp-panel-open") || document.querySelector("#sy.open, #pzy.open")) return;
+      this._tDraw = now;
       const ctx = this._ctx, m = this._map;
       const paths = Array.from({ length: NALPHA * NCOL }, () => new Path2D());
       for (const p of this._particles) {
-        if (++p.age > MAX_AGE) { Object.assign(p, this._spawn(false)); continue; }
+        if ((p.age += STEP) > MAX_AGE) { Object.assign(p, this._spawn(false)); continue; }
         const w = field.sample(p.lat, p.lng);
         if (w) {
           // earth-relative wind on a conformal (Web Mercator) map: east = +x, north = -y
           const ax = p.xs[p.xs.length - 1], ay = p.ys[p.ys.length - 1];
-          const bx = ax + w.u * PX_PER_MS, by = ay - w.v * PX_PER_MS;
+          const bx = ax + w.u * PX_PER_MS * STEP, by = ay - w.v * PX_PER_MS * STEP;
           if (bx < 0 || by < 0 || bx > this._w || by > this._h) { Object.assign(p, this._spawn(false)); continue; }
           const ll = m.containerPointToLatLng([bx, by]); p.lat = ll.lat; p.lng = ll.lng;
-          if (p.age % STRIDE === 0 || p.xs.length < 2) { p.xs.push(bx); p.ys.push(by); }
+          if (p.age % STRIDE < STEP || p.xs.length < 2) { p.xs.push(bx); p.ys.push(by); }
           else { p.xs[p.xs.length - 1] = bx; p.ys[p.ys.length - 1] = by; }
           p.sp = Math.hypot(w.u, w.v);
           if (p.xs.length > TRAIL) { p.xs.shift(); p.ys.shift(); }

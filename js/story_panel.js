@@ -618,6 +618,8 @@
     panel.addEventListener("pointerleave", hideTip);
     panel.addEventListener("scroll", hideTip, { passive: true });
     panel.addEventListener("click", ev => {
+      const y = ev.target.closest(".sp-tabs [data-sy]");
+      if (y && window.syOpen && current) { hideTip(); window.syOpen(current, y.dataset.sy); return; }
       const b = ev.target.closest(".sp-calpick button");
       if (!b) return;
       calPick = b.dataset.k;
@@ -628,7 +630,9 @@
       hideTip();
     });
 
-    document.addEventListener("keydown", e => { if (e.key === "Escape") closeStory(); });
+    // Escape closes the record sheet first when it is open over the panel
+    // (capture on window, so this runs before the sheet's own Escape handler closes it)
+    window.addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("#sy.open")) closeStory(); }, true);
     return panel;
   }
 
@@ -644,10 +648,31 @@
   }
   window.closeStory = closeStory;
 
-  const backBtn = name => `<div class="sp-bar">
+  // tabs under the name bar (Kevin 2026-12-30: "at the top as tabs - add what we have for the public map"):
+  // Now is this panel; Calendar / Trends / Compare open the 2026 record sheet (js/station_year.js, only on pages that
+  // load it, and only for stations in that record); All gauges and Past data moved up from the bottom links
+  // APP_CONFIG.panelLinks: false drops All gauges + Past data (PAZA, Kevin 2026-12-30); with only "Now" left, no tab row
+  const backBtn = name => {
+    const links = window.APP_CONFIG?.panelLinks !== false;
+    const tabs = !window.syOpen && !links ? "" : `
+      <nav class="sp-tabs" aria-label="Station views">
+        <span class="on" aria-current="page">Now</span>
+        ${window.syOpen ? `<button type="button" class="sy-only" data-sy="cal">Calendar</button>` +
+          `<button type="button" class="sy-only" data-sy="trend">Trends</button>` +
+          `<button type="button" class="sy-only" data-sy="cmp">Compare</button>` : ""}
+        ${links ? `<a href="gauges.html?station=${encodeURIComponent(name)}" target="_blank">All gauges</a>` +
+          `<a href="https://dkevinm.github.io/AB_datapull/web/station_compare.html?station=${encodeURIComponent(name)}" target="_blank">Past data</a>` : ""}
+      </nav>`;
+    return `<div class="sp-bar">
       <button class="sp-back" type="button" onclick="closeStory()"><span aria-hidden="true">‹</span> Back to map</button>
-      <span class="sp-bar-name">${esc(name)}</span>
+      <span class="sp-bar-name">${esc(name)}</span>${tabs}
     </div>`;
+  };
+  // hide the record tabs for a station with no 2026 record (e.g. other networks' stations on the map)
+  function yearTabs(el, name) {
+    if (typeof window.syHas !== "function") return;
+    window.syHas(name).then(ok => { if (!ok && current === name) el.querySelectorAll(".sy-only").forEach(b => { b.hidden = true; }); });
+  }
 
   async function openStory(name) {
     const st = (window.AppData?.stations || []).find(s => s.stationName === name);
@@ -656,6 +681,7 @@
     const el = ensurePanel();
     tab.classList.remove("show");
     el.innerHTML = `${backBtn(name)}<div class="sp-loading">Loading ${esc(name)}…</div>`;
+    yearTabs(el, name);
     el.scrollTop = 0;
     el.classList.add("open");
     document.body.classList.add("sp-panel-open");
@@ -851,11 +877,8 @@
         <h3>Can I trust this reading?</h3>
         <ul class="sp-trust">${trust.map(([lvl, txt]) => `<li class="${lvl}">${txt}</li>`).join("")}</ul>
       </section>
-
-      <footer class="sp-foot-links">
-        <a href="gauges.html?station=${encodeURIComponent(name)}" target="_blank">All gauges</a>
-        <a href="https://dkevinm.github.io/AB_datapull/web/station_compare.html?station=${encodeURIComponent(name)}" target="_blank">Past data</a>
-      </footer>`;
+`;
+    yearTabs(el, name);
     if (shares) drawRadar(el.querySelector("#sp-radar"), shares, aqhiLabel);
   }
 
@@ -934,6 +957,10 @@
       if (!strong) return;
       const name = strong.textContent.trim();
       if (!(window.AppData.stations || []).some(s => s.stationName === name)) return;
+      // APP_CONFIG.storyFilter(name) false = keep the plain popup for that station (PAZA public copy: only stations
+      // inside the PAZA boundary open the panel, Kevin 2026-12-31). Pages without it are unchanged.
+      const f = window.APP_CONFIG?.storyFilter;
+      if (typeof f === "function" && !f(name)) return;
       setTimeout(() => openStory(name), 0);
     });
   }

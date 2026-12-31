@@ -29,6 +29,9 @@
   // nowRows: each measure's dial sits in its own table row, after its trend line, with the limit in words before them
   // (Kevin 2026-12-30: "line up the gauges next to the 24hr spark line ... so they act as one continuous data"). Test pages only.
   const NOW_ROWS = !!CFG0.nowRows;
+  // panelTabs (members' maps, Kevin 2026-12-30): the station side panel (js/story_panel.js) has Calendar / Trends / Compare
+  // tabs that open this sheet, so no popup button, no header button and no "Open record" card on those pages
+  const PANEL_TABS = !!CFG0.panelTabs;
 
   // ---------- styles ----------
   const css = `
@@ -1080,7 +1083,7 @@
   (function headerBtn() {
     const h = document.getElementById("mobile-link") || document.getElementById("howto-btn");
     if (!h) return setTimeout(headerBtn, 500);
-    if (document.getElementById("sy-cmp-btn")) return;
+    if (PANEL_TABS || document.getElementById("sy-cmp-btn")) return;
     const b = document.createElement("button");
     b.id = "sy-cmp-btn"; b.type = "button"; b.textContent = "Compare stations";
     b.title = `Compare the ${YEAR} record of the stations on this map`;
@@ -1117,7 +1120,7 @@
   }
   (function hookMap() {
     if (!window.map || !window.map.on) return setTimeout(hookMap, 400);
-    window.map.on("popupopen", popupBtn);
+    if (!PANEL_TABS) window.map.on("popupopen", popupBtn);
     loadData().catch(() => {});   // so the button is ready on the first click
   })();
 
@@ -1138,7 +1141,10 @@
       if (bar) bar.after(card);
     }).catch(() => {});
   }
+  // does this station have a 2026 record? (the panel hides its record tabs when not)
+  window.syHas = name => loadData().then(doc => !!doc.stations[name]).catch(() => false);
   (function watchPanel(tries) {
+    if (PANEL_TABS) return;
     const p = document.getElementById("story-panel");
     if (!p) return tries > 0 ? setTimeout(() => watchPanel(tries - 1), 700) : null;
     new MutationObserver(() => addCard(p)).observe(p, { childList: true });
