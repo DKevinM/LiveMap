@@ -5,8 +5,8 @@
 // Kevin: "work at adding the low ceiling" - after the WCAS PurpleAir 10+ readings of 2026-12-23 turned out
 // to be wood smoke held under a 3-6 m ceiling with calm wind.
 //
-// What it shows: outlined areas where the air near the ground cannot mix upward (drawn like the Winter Storm
-// Outlook since 2026-12-31; was a grey-brown haze), darker = lower ceiling (HRDPS model mixing height: under 100 m "trapped", 100-200 m "low", 200-500 m "fair", clear
+// What it shows: a grey-brown haze over places where the air near the ground cannot mix upward, darker =
+// lower ceiling (HRDPS model mixing height: under 100 m "trapped", 100-200 m "low", 200-500 m "fair", clear
 // above). Hover (or tap) for the ceiling height, how much warmer the air is 120 m up, and the wind.
 // The legend has the latest Stony Plain weather balloon (twice a day) next to the model at Stony Plain.
 //
@@ -20,17 +20,21 @@
   const BASE = "https://zcunoncbyitfsilrhymv.supabase.co/storage/v1/object/public/winds/";
   const INDEX = "ceiling/index.json";
   const TZ = "Etc/GMT+6";               // Alberta: UTC-6 all year from 2026-11-01, labelled MDT
+  const HAZE = [96, 84, 74];            // warm grey, reads as "haze" on the light and satellite base maps
   const STEP = 4;                       // screen pixels per sample
 
-  // Drawn like the Winter Storm Outlook (Kevin 2026-12-31: the old grey-brown haze made the sky look "grungy"):
-  // a clean outline at each class edge and a light, even fill inside, darker = lower ceiling.
-  // trapped < 100 m (Kevin 2026-12-25, checked vs Stony Plain balloons), low 100-200, fair 200-500
-  const BANDS = [
-    { max: 100, line: "#7c2d12", width: 2.2, fill: [154, 52, 18], a: 0.17 },   // trapped
-    { max: 200, line: "#c2410c", width: 1.6, fill: [234, 88, 12], a: 0.08 },   // low
-    { max: 500, line: null, width: 0, fill: [245, 158, 11], a: 0.035 },      // fair: fill only, no outline (fewer lines)
-  ];
-  const bandOf = h => (h >= 0 ? BANDS.findIndex(b => h < b.max) : -1);
+  // haze opacity from mixing height (m): smooth, so class edges don't look like hard boxes
+  const KNOTS = [[0, 0.36], [100, 0.3], [200, 0.17], [500, 0.0]];   // toned down ~40% (Kevin 2026-12-31: "not as dark")   // trapped < 100 m (Kevin 2026-12-25, checked vs Stony Plain balloons)
+  function alphaOf(h) {
+    if (!(h >= 0)) return 0;
+    for (let k = 1; k < KNOTS.length; k++) {
+      if (h <= KNOTS[k][0]) {
+        const [h0, a0] = KNOTS[k - 1], [h1, a1] = KNOTS[k];
+        return a0 + (a1 - a0) * (h - h0) / (h1 - h0);
+      }
+    }
+    return 0;
+  }
   const fmt = t => new Date(t).toLocaleString("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
   let index = null;
@@ -77,23 +81,6 @@
     const kx = Math.min(x, g.nx - 1 - x) * g.dx * 111.32 * Math.cos(lat * Math.PI / 180);
     const ky = Math.min(y, g.ny - 1 - y) * g.dy * 111.32;
     return smooth(kx / FADE_KM) * smooth(ky / FADE_KM);   // product rounds the corners
-  }
-  // 3x3 mean of the model ceiling (blanks skipped), drawn instead of the raw field: no one-cell specks or jagged edges
-  function smoothed(d) {
-    if (d.pbl_s) return "pbl_s";
-    const g = d.grid, a = d.pbl, o = new Array(a.length);
-    for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
-      let s = 0, n = 0;
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-        const jj = j + dj, ii = i + di;
-        if (jj < 0 || ii < 0 || jj >= g.ny || ii >= g.nx) continue;
-        const q = a[jj * g.nx + ii];
-        if (q !== null) { s += q; n++; }
-      }
-      o[j * g.nx + i] = a[j * g.nx + i] === null || !n ? null : s / n;
-    }
-    d.pbl_s = o;
-    return "pbl_s";
   }
   function classOf(h) {
     const cl = (index && index.classes) || [];
@@ -197,73 +184,25 @@
     _draw() {
       const m = this._map, d = this._data;
       if (!m || !d) return;
-      const size = m.getSize(), w = Math.ceil(size.x / STEP) + 1, h = Math.ceil(size.y / STEP) + 1;
+      const size = m.getSize(), w = Math.ceil(size.x / STEP), h = Math.ceil(size.y / STEP);
       L.DomUtil.setPosition(this._canvas, m.containerPointToLayerPoint([0, 0]));
       this._canvas.width = size.x; this._canvas.height = size.y;
       this._small.width = w; this._small.height = h;
-      const key = smoothed(d), V = new Float32Array(w * h).fill(NaN), F = new Float32Array(w * h);
       const sc = this._small.getContext("2d"), img = sc.createImageData(w, h), px = img.data;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          const ll = m.containerPointToLatLng([x * STEP, y * STEP]);
-          const v = sample(d, key, ll.lat, ll.lng);
-          if (v === null) continue;
-          const k = y * w + x, f = edgeFade(d, ll.lat, ll.lng);
-          V[k] = v; F[k] = f;
-          const b = bandOf(v);
-          if (b < 0 || f <= 0) continue;
-          const B = BANDS[b];
-          px[k * 4] = B.fill[0]; px[k * 4 + 1] = B.fill[1]; px[k * 4 + 2] = B.fill[2]; px[k * 4 + 3] = Math.round(B.a * f * 255);
+          const ll = m.containerPointToLatLng([x * STEP + STEP / 2, y * STEP + STEP / 2]);
+          const a = alphaOf(sample(d, "pbl", ll.lat, ll.lng)) * edgeFade(d, ll.lat, ll.lng);
+          if (a <= 0) continue;
+          const k = (y * w + x) * 4;
+          px[k] = HAZE[0]; px[k + 1] = HAZE[1]; px[k + 2] = HAZE[2]; px[k + 3] = Math.round(a * 255);
         }
       }
       sc.putImageData(img, 0, 0);
-      if (m.getZoom() <= 7) {        // zoomed out: one more 3x3 pass on the samples, so mountain valleys don't make dozens of tiny loops
-        const S = new Float32Array(V);
-        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-          const k = y * w + x;
-          if (V[k] !== V[k]) continue;
-          let s = 0, n = 0;
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = V[k + dy * w + dx]; if (q === q) { s += q; n++; } }
-          S[k] = s / n;
-        }
-        V.set(S);
-      }
       const ctx = this._canvas.getContext("2d");
-      ctx.clearRect(0, 0, size.x, size.y);
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(this._small, 0, 0, w, h, -STEP / 2, -STEP / 2, w * STEP, h * STEP);
-      // outlines: marching squares on the same samples, one line per class edge (100, 200, 500 m)
-      ctx.lineJoin = ctx.lineCap = "round";
-      BANDS.forEach(B => {
-        if (!B.line) return;
-        const T = B.max, paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];   // 4 fade levels
-        const at = (x0, y0, v0, x1, y1, v1) => { const t = (T - v0) / (v1 - v0); return [(x0 + t * (x1 - x0)) * STEP, (y0 + t * (y1 - y0)) * STEP]; };
-        for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
-          const k = y * w + x, a = V[k], b = V[k + 1], c = V[k + w + 1], e = V[k + w];
-          if (a !== a || b !== b || c !== c || e !== e) continue;          // NaN: outside the data
-          const code = (a < T ? 8 : 0) | (b < T ? 4 : 0) | (c < T ? 2 : 0) | (e < T ? 1 : 0);
-          if (code === 0 || code === 15) continue;
-          const f = (F[k] + F[k + 1] + F[k + w + 1] + F[k + w]) / 4;
-          if (f < 0.05) continue;
-          const top = () => at(x, y, a, x + 1, y, b), right = () => at(x + 1, y, b, x + 1, y + 1, c),
-            bottom = () => at(x, y + 1, e, x + 1, y + 1, c), left = () => at(x, y, a, x, y + 1, e);
-          const P = paths[Math.min(3, Math.floor(f * 4))], seg = (p, q) => { P.moveTo(p[0], p[1]); P.lineTo(q[0], q[1]); };
-          const mid = (a + b + c + e) / 4 < T;
-          switch (code) {
-            case 1: case 14: seg(left(), bottom()); break;
-            case 2: case 13: seg(bottom(), right()); break;
-            case 3: case 12: seg(left(), right()); break;
-            case 4: case 11: seg(top(), right()); break;
-            case 6: case 9: seg(top(), bottom()); break;
-            case 7: case 8: seg(left(), top()); break;
-            case 5: if (mid) { seg(left(), top()); seg(bottom(), right()); } else { seg(left(), bottom()); seg(top(), right()); } break;
-            case 10: if (mid) { seg(top(), right()); seg(left(), bottom()); } else { seg(left(), top()); seg(bottom(), right()); } break;
-          }
-        }
-        ctx.strokeStyle = B.line; ctx.lineWidth = B.width;
-        paths.forEach((P, i) => { ctx.globalAlpha = 0.85 * (i + 1) / 4; ctx.stroke(P); });
-        ctx.globalAlpha = 1;
-      });
+      ctx.clearRect(0, 0, size.x, size.y);
+      ctx.drawImage(this._small, 0, 0, w * STEP, h * STEP);
     },
 
     _content(ll) {
@@ -299,11 +238,11 @@
       ctl.onAdd = function () {
         const d = L.DomUtil.create("div", "ceiling-legend");
         d.style.cssText = "background:#fff;padding:6px 9px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);font:12px/1.4 sans-serif;max-width:220px";
-        const sw = B => `<span style="display:inline-block;width:14px;height:10px;background:rgba(${B.fill.join(",")},${Math.min(1, B.a * 2.2)});border:${B.line ? B.width + 'px solid ' + B.line : '1px solid #e5c07b'};box-sizing:border-box;margin-right:5px;vertical-align:middle"></span>`;
+        const sw = a => `<span style="display:inline-block;width:14px;height:10px;background:rgba(${HAZE.join(",")},${a});margin-right:5px;vertical-align:middle;border:1px solid #ddd"></span>`;
         d.innerHTML = `<b>Air ceiling</b> <a href="#" class="cl-tog" style="float:right;font-size:11px">hide</a><br>` +
           `<small class="cl-when">Loading…</small>` +
-          `<div class="cl-body">${sw(BANDS[0])}Trapped: under 100 m<br>${sw(BANDS[1])}Low: 100–200 m<br>${sw(BANDS[2])}Fair: 200–500 m<br>` +
-          `<span style="display:inline-block;width:14px;height:10px;margin-right:5px"></span>Mixes well: over 500 m (no colour)<br>` +
+          `<div class="cl-body">${sw(0.34)}Trapped: under 100 m<br>${sw(0.25)}Low: 100–200 m<br>${sw(0.1)}Fair: 200–500 m<br>` +
+          `${sw(0)}Mixes well: over 500 m<br>` +
           `<small style="color:#666">Under a low ceiling, smoke and exhaust stay near the ground and readings climb.</small>` +
           `<hr style="border:0;border-top:1px solid #eee;margin:5px 0"><div class="cl-balloon"></div>` +
           `<small style="color:#999">Environment Canada HRDPS model; balloon from University of Wyoming archive</small></div>`;
