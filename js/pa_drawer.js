@@ -26,6 +26,14 @@
   const when = ms => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:00`; };
   const day = ms => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
   const f1 = v => v == null || !isFinite(v) ? "–" : (Math.round(v * 10) / 10).toFixed(1);
+  // QA-reviewed months (2027-01-01, Kevin: "yes use the reviewed hours for those months going forward please"): the
+  // builder puts info.qa = [{month, k0, k1, dec, edits}] on sensors whose month was checked in the monthly PurpleAir
+  // review; those hours are the reviewed ones, the other months are the automatic ones. qaText -> "Sep–Nov".
+  const qaText = qa => {
+    const g = [];
+    (qa || []).forEach(q => { const m = +q.month.slice(5) - 1, last = g[g.length - 1]; if (last && last[1] === m - 1) last[1] = m; else g.push([m, m]); });
+    return g.map(([a, b]) => a === b ? MON[a] : `${MON[a]}–${MON[b]}`).join(", ");
+  };
   const PM_1H = 80, PM_24H = 29;            // Alberta 1-hour AAAQG, 24-hour AAAQO (µg/m³)
   // styles + drawer, added to the page here (shared file; PAZA.html has its own page-local copy of this drawer)
   const styleEl = document.createElement("style"); styleEl.textContent = CSS; document.head.appendChild(styleEl);
@@ -64,7 +72,9 @@
     window.map.closePopup();
     cur = { idx, info, avg: (cur && cur.avg) || "24", cmp: null, st: info.near[0] && info.near[0].name };
     $("pa-name").textContent = info.name;
-    $("pa-sub").textContent = `PurpleAir sensor ${idx} · PM2.5, corrected the same way as the map · live sensor data, not validated`;
+    $("pa-sub").textContent = `PurpleAir sensor ${idx} · PM2.5, corrected the same way as the map · ` + (info.qa
+      ? `${qaText(info.qa)}: hours checked in our monthly review · other months: live sensor data, not validated`
+      : "live sensor data, not validated");
     $("pa-now").innerHTML = nowHtml;
     if (window.Plotly) Plotly.purge($("pa-chart"));
     $("pa-chart").innerHTML = `<p style="color:#9aa4b2">Loading 2026…</p>`; $("pa-side").innerHTML = "";
@@ -109,6 +119,15 @@
         L.annotations.push({ xref: "paper", x: 1, xanchor: "right", yref: "paper", y: 1, yanchor: "top", showarrow: false, text: "Shaded: station live, not yet validated ", font: { size: 11, color: "#e0a100" } });
       }
     }
+    const qa = cur.info.qa || [], hx = k => tsStr(t0 + (k - 1) * 36e5);    // hour index -> start of that hour
+    qa.forEach(q => {                                      // reviewed months: light green band; a month the sensor failed is labelled
+      L.shapes.push({ type: "rect", xref: "x", yref: "paper", x0: hx(q.k0), x1: hx(q.k1), y0: 0, y1: 1, layer: "below", fillcolor: "rgba(80,200,120,0.10)", line: { width: 0 } });
+      if (q.dec === "invalid") L.annotations.push({ xref: "x", x: hx((q.k0 + q.k1) / 2), yref: "paper", y: 0.8, showarrow: false,
+        text: "Failed<br>review", font: { size: 11, color: "#5fd08a" } });
+    });
+    qa.reduce((g, q) => (g.length && g[g.length - 1].k1 === q.k0 ? g[g.length - 1].k1 = q.k1 : g.push({ k0: q.k0, k1: q.k1 }), g), [])
+      .forEach(g => L.annotations.push({ xref: "x", x: hx((g.k0 + g.k1) / 2), yref: "paper", y: 1, yanchor: "top", showarrow: false,
+        text: "Reviewed", font: { size: 11, color: "#5fd08a" } }));
     const lim = cur.avg === "24" ? [PM_24H, "24-hour AAAQO"] : [PM_1H, "1-hour AAAQG"];
     const ymax = Math.max(0, ...traces.flatMap(t => t.y.filter(v => v != null)));
     if (ymax >= lim[0] * 0.4) {
@@ -160,12 +179,23 @@
         <div id="pa-cmpres" class="t">${sa ? cmpText(a, sa, S) : ""}</div></div>`;
     }
     html += `<div class="c w t" style="color:#9aa4b2">Times are the end of the hour, ${esc(CFG.clock || "Alberta standard time (MST)")}, the clock of the ${esc(CFG.record || "station")} record. A day needs 18 or more hours of readings.
-      PurpleAir readings are corrected for humidity the same way as the map's dots (Environment Canada's correction) and are not validated.</div>`;
+      PurpleAir readings are corrected for humidity the same way as the map's dots (Environment Canada's correction)${qaFoot(cur.info.qa)}</div>`;
     $("pa-side").innerHTML = html;
     const b = $("pa-cmp");
     if (b) b.onclick = () => cur.cmp ? (cur.cmp = null, draw()) : compare(st.name);
     const sel = $("pa-cmpsel");
     if (sel) sel.onchange = () => { cur.st = sel.value; cur.cmp ? compare(sel.value) : draw(); };
+  }
+
+  function qaFoot(qa) {
+    if (!qa || !qa.length) return " and are not validated.";
+    const bad = qa.filter(q => q.dec === "invalid").map(q => MON[+q.month.slice(5) - 1]);
+    const ch = ["A", "B"].map(c => qa.filter(q => q.dec === c)).filter(x => x.length).map(x => `only channel ${x[0].dec} used (${qaText(x)})`);
+    const ed = qa.reduce((p, q) => p + (q.edits || 0), 0);
+    return `. <b style="color:#5fd08a">Green band (${qaText(qa)}):</b> hours checked in our monthly PurpleAir review` +
+      (bad.length ? `; the sensor failed the review for ${bad.join(", ")}, so those hours are left out` : "") +
+      (ch.length ? `; ${ch.join(", ")}` : "") + (ed ? `; ${ed} hour${ed > 1 ? "s" : ""} removed or fixed by hand` : "") +
+      ". Other months are live sensor data with the map's automatic checks, not validated.";
   }
 
   function alignStation(S, n) {
