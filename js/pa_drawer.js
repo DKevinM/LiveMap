@@ -179,7 +179,7 @@
         <div id="pa-cmpres" class="t">${sa ? cmpText(a, sa, S) : ""}</div></div>`;
     }
     html += `<div class="c w t" style="color:#9aa4b2">Times are the end of the hour, ${esc(CFG.clock || "Alberta standard time (MST)")}, the clock of the ${esc(CFG.record || "station")} record. A day needs 18 or more hours of readings.
-      PurpleAir readings are corrected for humidity the same way as the map's dots (Environment Canada's correction)${qaFoot(cur.info.qa)}</div>`;
+      PurpleAir readings are corrected for humidity the same way as the map's dots (Environment Canada's correction)${qaFoot(cur.info.qa)}${cur.info.removed ? ` ${cur.info.removed} other hour${cur.info.removed > 1 ? "s" : ""} removed by hand (sensor fault).` : ""}</div>`;
     $("pa-side").innerHTML = html;
     const b = $("pa-cmp");
     if (b) b.onclick = () => cur.cmp ? (cur.cmp = null, draw()) : compare(st.name);
